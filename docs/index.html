@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CipherGauge — Password Strength Analyzer &amp; Security Lab</title>
+  <meta name="description" content="Analyze password strength locally with real-time entropy calculations, pattern detection, attack-speed crack-time simulations, and a CSPRNG password &amp; passphrase generator." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='7' fill='%2317191C'/%3E%3Cpath d='M8.5 17.5a6.2 6.2 0 1 1 11 0' stroke='%23F6F5F0' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cline x1='14' y1='15.5' x2='17.8' y2='11.2' stroke='%2334D399' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='16' r='1.6' fill='%23F6F5F0'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-subtle: #faf9f6;
+      --border: #e4e0d6;
+      --border-strong: #cfc9bc;
+      --ink: #17191c;
+      --ink-secondary: #4c535e;
+      --ink-muted: #767d87;
+      --accent: #0f5c58;
+      --accent-soft: #ecf6f5;
+      --lvl-0: #c92a2a;
+      --lvl-0-bg: #fef2f2;
+      --lvl-1: #c2410c;
+      --lvl-1-bg: #fff7ed;
+      --lvl-2: #a16207;
+      --lvl-2-bg: #fefce8;
+      --lvl-3: #0f766e;
+      --lvl-3-bg: #f0fdfa;
+      --lvl-4: #15803d;
+      --lvl-4-bg: #f0fdf4;
+      --active-color: var(--ink-muted);
+      --active-bg: var(--surface-subtle);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(23, 25, 28, 0.04);
+      --shadow-md: 0 4px 16px rgba(23, 25, 28, 0.05), 0 1px 3px rgba(23, 25, 28, 0.04);
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans); font-size: 15px; line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(246, 245, 240, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1080px; margin: 0 auto; padding: 0 24px; height: 64px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      text-decoration: none; color: var(--ink);
+      font-weight: 800; font-size: 17px; letter-spacing: -0.02em; flex-shrink: 0;
+    }
+    .nav-tabs {
+      display: inline-flex; align-items: center;
+      background: #ebe8e0; padding: 4px; border-radius: 10px; gap: 2px;
+    }
+    .nav-tab {
+      border: 0; background: transparent; color: var(--ink-secondary);
+      font-family: var(--font-sans); font-size: 13.5px; font-weight: 600;
+      padding: 7px 14px; border-radius: 7px; cursor: pointer;
+      transition: all 0.16s ease; white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--ink); }
+    .nav-tab.is-active {
+      background: var(--surface); color: var(--ink);
+      box-shadow: 0 1px 3px rgba(23, 25, 28, 0.08);
+    }
+    .privacy-note {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12.5px; font-weight: 500; color: var(--ink-secondary); flex-shrink: 0;
+    }
+    .privacy-note svg { color: var(--accent); }
+
+    .container { max-width: 1080px; margin: 0 auto; padding: 36px 24px 64px; }
+    .view { display: none; animation: viewFade 0.22s ease; }
+    .view.is-active { display: block; }
+    @keyframes viewFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .page-intro { margin-bottom: 24px; }
+    .page-intro h1 {
+      margin: 0 0 6px; font-size: 29px; font-weight: 800;
+      letter-spacing: -0.025em; line-height: 1.2;
+    }
+    .subtitle { margin: 0; color: var(--ink-secondary); font-size: 15px; max-width: 68ch; }
+    .subtitle code { background: #ebe8e0; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+
+    .surface {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 24px;
+      box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .surface-head {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 16px; margin-bottom: 18px;
+    }
+    .surface-head h2 { margin: 0 0 3px; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; }
+    .surface-desc { margin: 0; font-size: 13.5px; color: var(--ink-secondary); }
+    .surface-desc code { font-size: 12.5px; background: #f2f0ea; padding: 1px 5px; border-radius: 4px; }
+
+    .input-surface { box-shadow: var(--shadow-md); }
+    .input-label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .field-label { font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+    .char-counter { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-muted); }
+    .password-field {
+      display: flex; align-items: center;
+      background: var(--surface-subtle); border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md); padding: 4px 8px 4px 16px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .password-field:focus-within {
+      background: var(--surface); border-color: var(--ink);
+      box-shadow: 0 0 0 3px rgba(23, 25, 28, 0.08);
+    }
+    .password-input {
+      flex: 1; min-width: 0; border: 0; background: transparent;
+      font-family: var(--font-mono); font-size: 19px; font-weight: 500;
+      color: var(--ink); padding: 11px 8px 11px 0; outline: none;
+    }
+    .password-input::placeholder { font-family: var(--font-sans); font-size: 15.5px; color: var(--ink-muted); }
+    .field-actions { display: inline-flex; align-items: center; gap: 2px; }
+    .icon-btn {
+      width: 36px; height: 36px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--ink-secondary);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+    }
+    .icon-btn:hover { background: #eae7df; color: var(--ink); }
+
+    .samples-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .samples-label { font-size: 12.5px; font-weight: 600; color: var(--ink-muted); margin-right: 2px; }
+    .samples-list { display: flex; flex-wrap: wrap; gap: 7px; }
+    .sample-chip {
+      border: 1px solid var(--border); background: var(--surface-subtle);
+      color: var(--ink-secondary); font-family: var(--font-sans);
+      font-size: 12.5px; font-weight: 500; padding: 5px 11px;
+      border-radius: 999px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .sample-chip:hover { border-color: var(--border-strong); color: var(--ink); background: #f0ede5; }
+    .sample-chip.is-active { background: var(--ink); border-color: var(--ink); color: #ffffff; }
+
+    .strength-surface[data-level="0"] { --active-color: var(--lvl-0); --active-bg: var(--lvl-0-bg); }
+    .strength-surface[data-level="1"] { --active-color: var(--lvl-1); --active-bg: var(--lvl-1-bg); }
+    .strength-surface[data-level="2"] { --active-color: var(--lvl-2); --active-bg: var(--lvl-2-bg); }
+    .strength-surface[data-level="3"] { --active-color: var(--lvl-3); --active-bg: var(--lvl-3-bg); }
+    .strength-surface[data-level="4"] { --active-color: var(--lvl-4); --active-bg: var(--lvl-4-bg); }
+    .strength-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 14px; }
+    .verdict-heading-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+    .strength-label { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--active-color); }
+    .strength-surface[data-level="none"] .strength-label { color: var(--ink); }
+    .passphrase-tag {
+      font-size: 11.5px; font-weight: 600; color: var(--accent);
+      background: var(--accent-soft); padding: 2px 9px; border-radius: 999px;
+    }
+    .verdict-text { margin: 0; font-size: 14px; color: var(--ink-secondary); }
+    .score-block {
+      display: inline-flex; align-items: baseline; gap: 3px; flex-shrink: 0;
+      background: var(--active-bg); padding: 6px 14px; border-radius: 10px;
+    }
+    .score-number { font-family: var(--font-mono); font-size: 28px; font-weight: 600; line-height: 1.1; color: var(--active-color); }
+    .score-denom { font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); }
+
+    .meter-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-bottom: 22px; }
+    .meter-bars.compact { margin-bottom: 0; flex: 1; max-width: 240px; }
+    .meter-seg { height: 8px; border-radius: 999px; background: #eae6dc; transition: background-color 0.22s ease; }
+    .meter-bars.compact .meter-seg { height: 6px; }
+    .meter-seg.is-filled { background: var(--active-color); }
+
+    .metrics-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--border); padding-top: 18px; gap: 16px;
+    }
+    .metric-cell { display: flex; flex-direction: column; gap: 3px; padding-right: 12px; border-right: 1px solid var(--border); }
+    .metric-cell:last-child { border-right: 0; padding-right: 0; }
+    .metric-title { font-size: 12px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-value { font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    .metric-sub { font-size: 12px; color: var(--ink-secondary); }
+
+    .finding-count {
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 500;
+      color: var(--ink-secondary); background: var(--surface-subtle);
+      border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; flex-shrink: 0;
+    }
+    .xray-stage {
+      background: var(--surface-subtle); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 18px 20px;
+      font-family: var(--font-mono); font-size: 18px; line-height: 1.85;
+      word-break: break-all; min-height: 66px; display: flex; align-items: center; flex-wrap: wrap;
+    }
+    .xray-empty { font-family: var(--font-sans); font-size: 13.5px; color: var(--ink-muted); }
+    .xray-span {
+      display: inline-block; padding: 0 3px; margin: 0 1px; border-radius: 4px;
+      border-bottom: 2.5px solid transparent; cursor: pointer;
+      transition: transform 0.12s ease; white-space: pre-wrap;
+    }
+    .xray-span:hover, .xray-span.is-focused { transform: translateY(-1px); filter: brightness(0.96); }
+    .xray-span[data-type="common_password"] { background: #fee2e2; border-bottom-color: #c92a2a; color: #7f1d1d; }
+    .xray-span[data-type="leetspeak"] { background: #ffedd5; border-bottom-color: #c2410c; color: #7c2d12; }
+    .xray-span[data-type="keyboard_walk"] { background: #fee2e2; border-bottom-color: #dc2626; color: #7f1d1d; }
+    .xray-span[data-type="sequence"] { background: #fef3c7; border-bottom-color: #b45309; color: #78350f; }
+    .xray-span[data-type="date_year"] { background: #ffedd5; border-bottom-color: #ea580c; color: #7c2d12; }
+    .xray-span[data-type="repeat"] { background: #fef9c3; border-bottom-color: #a16207; color: #713f12; }
+    .xray-span[data-type="dictionary_word"] { background: #e0f2fe; border-bottom-color: #0369a1; color: #0c4a6e; }
+
+    .findings-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-top: 14px; }
+    .findings-list:empty { display: none; }
+    .finding-item {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 12px 14px; background: var(--surface); transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .finding-item.is-focused { border-color: var(--ink); background: var(--surface-subtle); }
+    .finding-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .finding-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--ink); }
+    .finding-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .finding-dot.high { background: #c92a2a; }
+    .finding-dot.medium { background: #c2410c; }
+    .finding-dot.low { background: #0369a1; }
+    .finding-penalty { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: #b91c1c; }
+    .finding-token { font-family: var(--font-mono); font-size: 12.5px; background: #f2f0ea; padding: 1px 6px; border-radius: 4px; color: var(--ink); }
+    .finding-desc { margin: 5px 0 0; font-size: 12.5px; color: var(--ink-secondary); line-height: 1.45; }
+    .xray-clean-note { font-size: 13.5px; font-weight: 600; color: var(--lvl-4); margin-top: 12px; }
+
+    .split-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; }
+    .split-grid .surface { margin-bottom: 0; }
+    .charset-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+    .charset-chip {
+      font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+      padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface-subtle); color: var(--ink-muted);
+    }
+    .charset-chip.is-present { background: var(--accent-soft); border-color: #b8dbd8; color: var(--accent); font-weight: 600; }
+
+    .checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+    .check-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; }
+    .check-icon {
+      width: 18px; height: 18px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px; font-size: 11px; font-weight: 700;
+    }
+    .check-item.is-pass .check-icon { background: #dcfce7; color: #15803d; }
+    .check-item.is-fail .check-icon { background: #fee2e2; color: #b91c1c; }
+    .check-label { font-weight: 600; color: var(--ink); display: block; line-height: 1.3; }
+    .check-detail { font-size: 12px; color: var(--ink-muted); display: block; }
+    .feedback-block { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .feedback-block h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
+    .feedback-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--ink-secondary); }
+
+    .scenario-table { display: flex; flex-direction: column; }
+    .scenario-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+    .scenario-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .scenario-name { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+    .scenario-desc { font-size: 12px; color: var(--ink-muted); }
+    .scenario-time { font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; text-align: right; }
+    .scenario-time.is-instant { color: var(--lvl-0); }
+    .scenario-time.is-weak { color: var(--lvl-1); }
+    .scenario-time.is-strong { color: var(--lvl-4); }
+
+    .primary-btn, .outline-btn, .text-link-btn {
+      font-family: var(--font-sans); font-size: 13.5px; font-weight: 600;
+      border-radius: 9px; cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .primary-btn { border: 1px solid var(--ink); background: var(--ink); color: #ffffff; padding: 9px 18px; }
+    .primary-btn:hover { background: #2b2f36; }
+    .outline-btn { border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); padding: 9px 15px; }
+    .outline-btn:hover { background: var(--surface-subtle); }
+    .text-link-btn { border: 0; background: transparent; color: var(--accent); padding: 4px 0; font-size: 13px; }
+    .text-link-btn:hover { text-decoration: underline; }
+
+    .segmented { display: inline-flex; background: #ebe8e0; padding: 3px; border-radius: 9px; gap: 2px; }
+    .seg-btn {
+      border: 0; background: transparent; color: var(--ink-secondary);
+      font-family: var(--font-sans); font-size: 12.5px; font-weight: 600;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    }
+    .seg-btn.is-active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(23, 25, 28, 0.08); }
+
+    .lab-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 18px 24px; }
+    .lab-pwd-preview { font-family: var(--font-mono); font-size: 16.5px; font-weight: 600; color: var(--ink); margin-top: 2px; word-break: break-all; }
+    .lab-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .gap-pill {
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 999px; background: var(--surface-subtle);
+      border: 1px solid var(--border); color: var(--ink-secondary); flex-shrink: 0;
+    }
+    .gap-pill.has-gap { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+
+    .entropy-compare { display: flex; flex-direction: column; gap: 14px; }
+    .compare-meta { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13.5px; }
+    .compare-label { font-weight: 600; color: var(--ink-secondary); }
+    .compare-val { font-weight: 600; color: var(--ink); }
+    .compare-track { height: 14px; background: #efece4; border-radius: 999px; overflow: hidden; }
+    .compare-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .compare-fill.is-raw { background: #94a3b8; }
+    .compare-fill.is-effective { background: var(--accent); }
+    .entropy-scale-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-muted); margin-top: 8px; }
+
+    .math-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; }
+    .math-step-card {
+      background: var(--surface-subtle); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .step-num { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .step-title { font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+    .step-formula { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+    .step-result { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--accent); }
+    .step-desc { font-size: 12px; color: var(--ink-secondary); line-height: 1.4; }
+
+    .simulator-box { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 20px; margin-bottom: 22px; }
+    .sim-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; }
+    .sim-label { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 3px; }
+    .sim-rate { font-size: 18px; font-weight: 600; color: var(--ink); }
+    .sim-output { text-align: right; }
+    .sim-time { font-size: 24px; font-weight: 600; color: var(--accent); }
+    .range-slider { width: 100%; appearance: none; height: 6px; border-radius: 999px; background: #dfdacf; outline: none; cursor: pointer; }
+    .range-slider::-webkit-slider-thumb {
+      appearance: none; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--ink); border: 3px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); cursor: pointer;
+    }
+    .sim-presets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+    .preset-btn {
+      border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--ink-secondary); font-family: var(--font-sans); font-size: 12px; font-weight: 600;
+      padding: 5px 11px; border-radius: 7px; cursor: pointer;
+    }
+    .preset-btn.is-active { background: var(--ink); border-color: var(--ink); color: #ffffff; }
+
+    .log-chart-wrap h3 { margin: 0 0 12px; font-size: 13.5px; font-weight: 700; }
+    .log-chart { display: flex; flex-direction: column; gap: 11px; }
+    .log-row { display: grid; grid-template-columns: 200px 1fr 125px; align-items: center; gap: 12px; }
+    .log-label { font-size: 13px; font-weight: 600; }
+    .log-track { height: 16px; background: #efece4; border-radius: 6px; overflow: hidden; }
+    .log-bar { height: 100%; border-radius: 6px; transition: width 0.35s ease; }
+    .log-value { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; text-align: right; white-space: nowrap; }
+    .log-axis { display: flex; justify-content: space-between; padding-left: 212px; padding-right: 137px; font-size: 11px; color: var(--ink-muted); margin-top: 8px; }
+
+    .table-scroll { overflow-x: auto; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 620px; }
+    .data-table th {
+      text-align: left; font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--ink-muted); padding: 10px 12px; border-bottom: 1.5px solid var(--border);
+    }
+    .data-table td { padding: 12px; border-bottom: 1px solid var(--border); color: var(--ink-secondary); }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .data-table td strong { color: var(--ink); }
+    .status-tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .status-tag.unsafe { background: #fee2e2; color: #b91c1c; }
+    .status-tag.weak { background: #ffedd5; color: #c2410c; }
+    .status-tag.ok { background: #fef9c3; color: #854d0e; }
+    .status-tag.good { background: #ccfbf1; color: #0f766e; }
+    .status-tag.best { background: #dcfce7; color: #15803d; }
+
+    .gen-mode-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    .gen-badge { font-size: 12.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); padding: 5px 12px; border-radius: 999px; }
+    .gen-output-box {
+      background: var(--surface-subtle); border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md); padding: 20px; display: flex; flex-direction: column; gap: 16px; margin-bottom: 14px;
+    }
+    .gen-output { font-size: 22px; font-weight: 600; line-height: 1.4; word-break: break-all; min-height: 32px; }
+    .gen-output-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gen-strength-row { display: flex; align-items: center; gap: 14px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .gen-meta-text { font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+    .gen-options { display: flex; flex-direction: column; gap: 18px; }
+    .option-slider-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .slider-val { font-size: 14px; font-weight: 600; }
+    .checkbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px; }
+    .compact-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); }
+    .toggle-card {
+      display: flex; align-items: center; gap: 9px; border: 1px solid var(--border);
+      background: var(--surface-subtle); padding: 11px 13px; border-radius: 9px;
+      font-size: 13px; font-weight: 600; cursor: pointer; user-select: none;
+    }
+    .toggle-card input { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointer; }
+    .sep-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .sep-btn {
+      border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--ink-secondary); font-family: var(--font-sans); font-size: 12.5px; font-weight: 600;
+      padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    }
+    .sep-btn.is-active { background: var(--ink); border-color: var(--ink); color: #ffffff; }
+    .generator-footnote { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
+    .generator-footnote code { background: #f2f0ea; padding: 1px 5px; border-radius: 4px; }
+
+    .history-list { display: flex; flex-direction: column; }
+    .history-item { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+    .history-item:last-child { border-bottom: 0; }
+    .history-value { font-family: var(--font-mono); font-size: 14px; word-break: break-all; }
+    .history-meta { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .history-bits { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
+
+    .footer { border-top: 1px solid var(--border); padding: 20px 24px 28px; color: var(--ink-muted); font-size: 12.5px; }
+    .footer-inner { max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .footer code { font-size: 12px; background: #ebe8e0; padding: 1px 5px; border-radius: 4px; }
+
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(16px);
+      background: var(--ink); color: #ffffff; font-size: 13px; font-weight: 600;
+      padding: 9px 18px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; z-index: 100;
+    }
+    .toast.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 860px) {
+      .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+      .metric-cell { border-right: 0; padding-right: 0; }
+      .split-grid { grid-template-columns: 1fr; }
+      .log-row { grid-template-columns: 140px 1fr 100px; }
+      .log-axis { padding-left: 152px; padding-right: 112px; }
+    }
+    @media (max-width: 680px) {
+      .topbar-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; }
+      .privacy-note { display: none; }
+      .nav-tabs { width: 100%; justify-content: space-between; }
+      .nav-tab { flex: 1; text-align: center; padding: 7px 8px; font-size: 12.5px; }
+      .container { padding: 24px 16px 48px; }
+      .surface { padding: 18px; }
+      .metrics-strip { grid-template-columns: 1fr; }
+      .log-row { grid-template-columns: 1fr auto; gap: 6px; }
+      .log-track { grid-column: 1 / -1; order: 3; }
+      .log-axis { display: none; }
+      .sim-output { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#analyzer" class="brand" id="brand-home" aria-label="CipherGauge home">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="7" fill="#17191C" />
+          <path d="M8.5 17.5a6.2 6.2 0 1 1 11 0" stroke="#F6F5F0" stroke-width="2" stroke-linecap="round" />
+          <line x1="14" y1="15.5" x2="17.8" y2="11.2" stroke="#34D399" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="14" cy="16" r="1.6" fill="#F6F5F0" />
+        </svg>
+        <span>CipherGauge</span>
+      </a>
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab is-active" id="tab-analyzer" role="tab" data-view="analyzer" type="button">Analyzer</button>
+        <button class="nav-tab" id="tab-lab" role="tab" data-view="lab" type="button">Attack &amp; Math Lab</button>
+        <button class="nav-tab" id="tab-generator" role="tab" data-view="generator" type="button">Generator</button>
+      </nav>
+      <div class="privacy-note" title="Everything runs strictly inside your browser. Zero uploads, zero storage.">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>100% browser-local</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="view-analyzer" class="view is-active" role="tabpanel">
+      <div class="page-intro">
+        <h1>Password Strength Analyzer</h1>
+        <p class="subtitle">Measure real-world entropy, expose hidden patterns, and compare crack times across realistic attack models.</p>
+      </div>
+
+      <div class="surface input-surface">
+        <div class="input-label-row">
+          <label for="password-input" class="field-label">Test a password or passphrase</label>
+          <span class="char-counter" id="char-counter">0 chars · 0 unique</span>
+        </div>
+        <div class="password-field">
+          <input type="text" id="password-input" class="password-input" placeholder="Type a password or pick a demo sample below..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <div class="field-actions">
+            <button type="button" class="icon-btn" id="toggle-visibility" title="Hide password" aria-label="Toggle visibility">
+              <svg id="eye-open-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="eye-closed-icon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.7 10.7 0 0 1 12 4c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="copy-input-btn" title="Copy password" aria-label="Copy">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="clear-input-btn" title="Clear" aria-label="Clear">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="samples-row">
+          <span class="samples-label">Try a demo:</span>
+          <div class="samples-list" id="samples-list"></div>
+        </div>
+      </div>
+
+      <div class="surface strength-surface" id="strength-surface" data-level="none">
+        <div class="strength-top">
+          <div class="verdict-block">
+            <div class="verdict-heading-row">
+              <span class="strength-label" id="strength-label">Enter a password</span>
+              <span class="passphrase-tag hidden" id="passphrase-tag">Passphrase model</span>
+            </div>
+            <p class="verdict-text" id="strength-verdict">Type a candidate password or choose a demo preset to inspect its entropy, weaknesses, and crack times.</p>
+          </div>
+          <div class="score-block">
+            <span class="score-number" id="score-number">—</span>
+            <span class="score-denom">/ 100</span>
+          </div>
+        </div>
+        <div class="meter-bars" id="strength-meter">
+          <span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span>
+        </div>
+        <div class="metrics-strip">
+          <div class="metric-cell"><span class="metric-title">Effective Entropy</span><span class="metric-value" id="metric-eff-entropy">—</span><span class="metric-sub" id="metric-eff-sub">After pattern penalties</span></div>
+          <div class="metric-cell"><span class="metric-title">Raw Pool Entropy</span><span class="metric-value" id="metric-raw-entropy">—</span><span class="metric-sub" id="metric-raw-sub">Naive L × log₂(R)</span></div>
+          <div class="metric-cell"><span class="metric-title">Keyspace Size</span><span class="metric-value" id="metric-keyspace">—</span><span class="metric-sub" id="metric-pool-sub">Effective combinations</span></div>
+          <div class="metric-cell"><span class="metric-title">Offline Crack (SHA-256)</span><span class="metric-value" id="metric-crack-time">—</span><span class="metric-sub" id="metric-analogy">At 100B guesses / sec</span></div>
+        </div>
+      </div>
+
+      <div class="surface">
+        <div class="surface-head">
+          <div><h2>Pattern X-Ray</h2><p class="surface-desc">Highlights exact substrings that reduce unpredictability under dictionary, rule, and spatial attacks.</p></div>
+          <span class="finding-count" id="finding-count">0 issues</span>
+        </div>
+        <div class="xray-stage" id="xray-stage"><span class="xray-empty">Pattern highlights will appear here.</span></div>
+        <div class="findings-list" id="findings-list"></div>
+      </div>
+
+      <div class="split-grid">
+        <div class="surface">
+          <div class="surface-head"><div><h2>Guidance &amp; Checks</h2><p class="surface-desc">NIST SP 800-63B inspired hygiene checks and character pool coverage.</p></div></div>
+          <div class="charset-row" id="charset-row">
+            <span class="charset-chip" data-key="lowercase">a–z Lower</span>
+            <span class="charset-chip" data-key="uppercase">A–Z Upper</span>
+            <span class="charset-chip" data-key="digits">0–9 Digits</span>
+            <span class="charset-chip" data-key="symbols">!@# Symbols</span>
+            <span class="charset-chip" data-key="space">Space</span>
+            <span class="charset-chip" data-key="unicode">Unicode</span>
+          </div>
+          <ul class="checklist" id="policy-checklist"></ul>
+          <div class="feedback-block"><h3>Recommended improvements</h3><ul class="feedback-list" id="feedback-list"></ul></div>
+        </div>
+        <div class="surface">
+          <div class="surface-head">
+            <div><h2>Attack Scenarios</h2><p class="surface-desc">Estimated median time to crack (50% of effective keyspace).</p></div>
+            <button type="button" class="text-link-btn" id="jump-to-lab">Math Lab →</button>
+          </div>
+          <div class="scenario-table" id="scenario-preview"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-lab" class="view" role="tabpanel">
+      <div class="page-intro">
+        <h1>Attack &amp; Math Lab</h1>
+        <p class="subtitle">See the exact math behind password entropy, why predictable patterns collapse strength, and how hashing speed changes defense.</p>
+      </div>
+      <div class="surface lab-bar">
+        <div><span class="field-label">Active password under study</span><div class="lab-pwd-preview" id="lab-pwd-preview">—</div></div>
+        <div class="lab-bar-actions">
+          <div class="segmented">
+            <button type="button" class="seg-btn is-active" id="model-effective-btn" data-model="effective">Effective (Real-World)</button>
+            <button type="button" class="seg-btn" id="model-raw-btn" data-model="raw">Raw Pool (Naive)</button>
+          </div>
+          <button type="button" class="outline-btn" id="lab-edit-btn">Edit Password</button>
+        </div>
+      </div>
+      <div class="surface">
+        <div class="surface-head">
+          <div><h2>Naive vs. Effective Entropy</h2><p class="surface-desc">Traditional meters trust raw character variety (<code>L × log₂(R)</code>). Attackers exploit patterns to slash the search space.</p></div>
+          <span class="gap-pill" id="entropy-gap-badge">Gap: —</span>
+        </div>
+        <div class="entropy-compare">
+          <div class="compare-row"><div class="compare-meta"><span class="compare-label">Raw pool entropy (naive)</span><span class="compare-val mono" id="lab-raw-bits">0.0 bits</span></div><div class="compare-track"><div class="compare-fill is-raw" id="bar-raw-entropy" style="width:0%"></div></div></div>
+          <div class="compare-row"><div class="compare-meta"><span class="compare-label">Effective entropy (pattern-adjusted)</span><span class="compare-val mono" id="lab-eff-bits">0.0 bits</span></div><div class="compare-track"><div class="compare-fill is-effective" id="bar-eff-entropy" style="width:0%"></div></div></div>
+        </div>
+        <div class="entropy-scale-ticks mono"><span>0 bits</span><span>32 bits</span><span>64 bits (Strong)</span><span>96 bits</span><span>128+ bits</span></div>
+      </div>
+      <div class="surface">
+        <div class="surface-head"><div><h2>Step-by-Step Entropy Calculation</h2><p class="surface-desc">Live formula substitution using the active password.</p></div></div>
+        <div class="math-steps-grid" id="math-steps-grid"></div>
+      </div>
+      <div class="surface">
+        <div class="surface-head"><div><h2>Interactive Crack-Time Simulator</h2><p class="surface-desc">Drag the slider to simulate anything from a rate-limited web login to an ASIC cluster.</p></div></div>
+        <div class="simulator-box">
+          <div class="sim-top">
+            <div><span class="sim-label">Attacker guess rate</span><div class="sim-rate mono" id="sim-rate-display">—</div></div>
+            <div class="sim-output"><span class="sim-label">Estimated crack time (<span id="sim-model-name">Effective</span>)</span><div class="sim-time mono" id="sim-time-display">—</div></div>
+          </div>
+          <input type="range" id="sim-speed-slider" class="range-slider" min="1" max="14" step="0.25" value="11" />
+          <div class="sim-presets" id="sim-presets">
+            <button type="button" class="preset-btn" data-exp="1">Web Login (10/s)</button>
+            <button type="button" class="preset-btn" data-exp="3.7">Argon2id (5K/s)</button>
+            <button type="button" class="preset-btn" data-exp="9.7">Single RTX 4090 (5B/s)</button>
+            <button type="button" class="preset-btn is-active" data-exp="11">8-GPU Rig (100B/s)</button>
+            <button type="button" class="preset-btn" data-exp="13">ASIC Cluster (10T/s)</button>
+          </div>
+        </div>
+        <div class="log-chart-wrap">
+          <h3>Crack time comparison (log₁₀ scale)</h3>
+          <div class="log-chart" id="log-chart"></div>
+          <div class="log-axis mono"><span>&lt;1 sec</span><span>1 min</span><span>1 day</span><span>1 year</span><span>1K yrs</span><span>1B+ yrs</span></div>
+        </div>
+      </div>
+      <div class="surface">
+        <div class="surface-head"><div><h2>Why Password Hashing Matters</h2><p class="surface-desc">The exact same password survives centuries under Argon2id yet falls quickly under unsalted MD5 or SHA-256.</p></div></div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>Algorithm</th><th>Era</th><th>Approx. GPU Rate</th><th>Crack Time (Active)</th><th>Memory-Hard</th><th>Status</th></tr></thead>
+            <tbody id="hash-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-generator" class="view" role="tabpanel">
+      <div class="page-intro">
+        <h1>Secure Generator</h1>
+        <p class="subtitle">Generate cryptographically random passwords or Diceware-style passphrases powered by Web Crypto <code>crypto.getRandomValues()</code>.</p>
+      </div>
+      <div class="surface">
+        <div class="gen-mode-bar">
+          <div class="segmented">
+            <button type="button" class="seg-btn is-active" id="gen-mode-password" data-mode="password">Random Password</button>
+            <button type="button" class="seg-btn" id="gen-mode-passphrase" data-mode="passphrase">Memorable Passphrase</button>
+          </div>
+          <span class="gen-badge mono" id="gen-entropy-badge">— bits</span>
+        </div>
+        <div class="gen-output-box">
+          <div class="gen-output mono" id="gen-output">—</div>
+          <div class="gen-output-actions">
+            <button type="button" class="primary-btn" id="gen-copy-btn">Copy</button>
+            <button type="button" class="outline-btn" id="gen-refresh-btn">Regenerate</button>
+            <button type="button" class="outline-btn" id="gen-analyze-btn">Analyze in Lab →</button>
+          </div>
+        </div>
+        <div class="gen-strength-row">
+          <div class="meter-bars compact" id="gen-meter"><span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span><span class="meter-seg"></span></div>
+          <span class="gen-meta-text" id="gen-meta-text"></span>
+        </div>
+        <div class="gen-options" id="opts-password">
+          <div><div class="option-slider-head"><label for="pwd-length" class="field-label">Length</label><span class="mono slider-val" id="pwd-length-val">20 chars</span></div><input type="range" id="pwd-length" class="range-slider" min="8" max="64" value="20" /></div>
+          <div class="checkbox-grid">
+            <label class="toggle-card"><input type="checkbox" id="opt-upper" checked /><span>Uppercase <code class="mono">A–Z</code></span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-lower" checked /><span>Lowercase <code class="mono">a–z</code></span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-digits" checked /><span>Digits <code class="mono">0–9</code></span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-symbols" checked /><span>Symbols <code class="mono">!@#…</code></span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-ambiguous" /><span>Avoid ambiguous <code class="mono">0/O 1/l/I</code></span></label>
+          </div>
+        </div>
+        <div class="gen-options hidden" id="opts-passphrase">
+          <div><div class="option-slider-head"><label for="phrase-words" class="field-label">Word count</label><span class="mono slider-val" id="phrase-words-val">5 words</span></div><input type="range" id="phrase-words" class="range-slider" min="3" max="8" value="5" /></div>
+          <div>
+            <span class="field-label">Separator</span>
+            <div class="sep-buttons" id="sep-buttons">
+              <button type="button" class="sep-btn is-active" data-sep="-">Hyphen (-)</button>
+              <button type="button" class="sep-btn" data-sep="_">Underscore (_)</button>
+              <button type="button" class="sep-btn" data-sep=".">Dot (.)</button>
+              <button type="button" class="sep-btn" data-sep=" ">Space</button>
+            </div>
+          </div>
+          <div class="checkbox-grid compact-grid">
+            <label class="toggle-card"><input type="checkbox" id="opt-capitalize" checked /><span>Capitalize words</span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-phrase-num" /><span>Append number</span></label>
+            <label class="toggle-card"><input type="checkbox" id="opt-phrase-sym" /><span>Append symbol</span></label>
+          </div>
+          <p class="generator-footnote" id="passphrase-wordlist-note"></p>
+        </div>
+      </div>
+      <div class="surface">
+        <div class="surface-head"><div><h2>Session History</h2><p class="surface-desc">Held strictly in browser memory — cleared on refresh.</p></div><button type="button" class="text-link-btn" id="clear-history-btn">Clear history</button></div>
+        <div class="history-list" id="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span><strong>CipherGauge</strong> — Password Strength Analyzer &amp; Cybersecurity Lab</span>
+      <span>Standalone static edition · Web Crypto CSPRNG · Zero storage &amp; zero telemetry</span>
+    </div>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  (() => {
+    "use strict";
+    const COMMON_PASSWORDS_LIST = [
+      "123456","password","12345678","qwerty","123456789","12345","1234","111111","1234567","dragon",
+      "123123","baseball","abc123","football","monkey","letmein","shadow","master","666666","qwertyuiop",
+      "123321","mustang","1234567890","michael","654321","superman","1qaz2wsx","7777777","121212","000000",
+      "qazwsx","123qwe","killer","trustno1","jordan","jennifer","zxcvbnm","asdfgh","hunter","buster",
+      "soccer","harley","batman","andrew","tigger","sunshine","iloveyou","2000","charlie","robert",
+      "thomas","hockey","ranger","daniel","starwars","112233","george","computer","michelle","jessica",
+      "pepper","1111","zxcvbn","555555","11111111","131313","freedom","777777","pass","princess",
+      "cheese","summer","love","matrix","admin","welcome","password1","password123","passw0rd","p@ssword",
+      "p@ssw0rd","qwerty123","qwerty1","admin123","root","toor","guest","changeme","default","secret",
+      "login","hello","hello123","test","test123","testing","user","user123","winter","spring","autumn",
+      "monday","friday","sunday","coffee","silver","golden","purple","orange","yellow","green","blue",
+      "black","white","happy","smile","angel","forever","family","cookie","butter","apple","cherry",
+      "naruto","pokemon","minecraft","gamer","legend","ninja","pirate","wizard","phoenix","falcon",
+      "rocket","planet","galaxy","system","server","network","oracle","ubuntu","linux","python","github",
+      "google","amazon","india123","london","paris","tokyo","berlin","mumbai","delhi","1q2w3e4r",
+      "asdf1234","asdfghjkl","0987654321","987654","54321","abc12345","a1b2c3d4","pass123","welcome1",
+      "welcome123","letmein1","admin@123","root@123","pa$$word","pa$$w0rd","p@55w0rd"
+    ];
+    const COMMON_PASSWORDS = Object.fromEntries(COMMON_PASSWORDS_LIST.map((p, i) => [p, i + 1]));
+    const COMMON_WORDS = new Set([
+      ...COMMON_PASSWORDS_LIST,
+      "spring","summer","autumn","winter","monday","tuesday","wednesday","thursday","friday","saturday","sunday",
+      "january","february","march","april","june","july","august","september","october","november","december",
+      "password","passphrase","passcode","secret","private","public","admin","secure","security","cyber","hacker",
+      "cipher","crypto","token","access","master","shield","guard","vault","server","client","system","network",
+      "cloud","docker","kernel","shell","linux","ubuntu","windows","apple","android","python","java","script",
+      "coding","office","portal","email","gmail","wallet","credit","home","work","company","project","college",
+      "school","campus","student","study","exam","class","demo","test","default","change","update","reset","world",
+      "shadow","dragon","hunter","knight","wizard","prince","princess","angel","ghost","spirit","silver","golden",
+      "copper","bronze","crystal","diamond","emerald","velvet","scarlet","crimson","cobalt","amber","violet","indigo",
+      "storm","thunder","rain","snow","frost","flame","fire","water","ocean","river","mountain","valley","forest",
+      "desert","island","planet","galaxy","solar","comet","orbit","space","cosmic","earth","nature","stone","steel",
+      "timber","cedar","maple","willow","flower","garden","meadow","tiger","lion","bear","wolf","eagle","hawk",
+      "falcon","raven","cobra","shark","whale","horse","panda","koala","otter","rabbit","coffee","sugar","honey",
+      "pepper","bread","pizza","burger","mango","lemon","peach","berry","cherry","melon","cookie","sweet","heart",
+      "happy","smile","lucky","magic","power","super","ultra","mega","alpha","beta","delta","omega","prime","brave",
+      "soccer","football","cricket","tennis","hockey","music","guitar","piano","movie","player","winner","champion",
+      "troubador","correct","battery","staple","harbor","beacon","anchor","compass","lantern","mirror","window",
+      "rocket","engine","arrow","sword","crown","india","delhi","mumbai","pune","london","paris","tokyo","dubai"
+    ]);
+    const PASSPHRASE_WORDS = [
+      "acorn","adobe","agate","alder","almond","alpaca","amber","anchor","anise","antler","anvil","apron","arbor","arena","arrow","aspen",
+      "aster","atlas","attic","aurora","badge","bagel","bakery","ballet","bamboo","banjo","barge","barrel","basalt","basil","basin","basket",
+      "beacon","beaver","beech","beetle","belfry","bench","berry","beryl","birch","bison","blade","blaze","bloom","bluff","bobcat","bonsai",
+      "boulder","brass","breeze","brick","bridge","bronze","brook","broom","bubble","bucket","bugle","bundle","bunker","cabin","cable","cactus",
+      "camel","camera","canal","candle","canopy","canyon","carbon","cargo","carpet","carrot","castle","cedar","celery","cellar","chalk","chart",
+      "chasm","cherry","chisel","chord","cider","cinder","circle","citron","clamp","cliff","cloak","clock","cloud","clover","coach","coast",
+      "cobble","cobalt","cocoa","coffee","collar","column","comet","compass","condor","copper","coral","cork","corona","cosmos","cotton","cougar",
+      "cradle","crane","crater","crayon","creek","crest","cricket","crisp","crocus","crown","crystal","curio","curtain","cushion","cycle","cypress",
+      "dagger","dahlia","daisy","delta","denim","depot","desert","diode","dipper","diver","domain","domino","dragon","drawer","drift","dune",
+      "eagle","easel","ebony","echo","eclipse","egret","elder","ember","emerald","enamel","engine","enigma","epoch","fable","facet","falcon",
+      "fathom","fennel","fern","ferry","fiddle","field","finch","fjord","flannel","flask","flax","fleece","flint","flora","flute","forest",
+      "forge","fossil","fountain","fresco","frost","funnel","gable","galaxy","garden","garnet","gavel","gazebo","gecko","geyser","ginkgo","glade",
+      "glacier","glass","glider","globe","goblet","gorge","grain","granite","grape","gravel","griffin","groove","grotto","grove","hammer","hammock",
+      "harbor","harp","harvest","haven","hazel","hearth","heather","helium","heron","hickory","hollow","holly","honey","horizon","hornet","hound",
+      "ibex","icicle","iguana","impala","index","indigo","ingot","inlet","iris","island","ivory","jacket","jade","jaguar","jasper","jetty",
+      "jigsaw","journal","juniper","kayak","kernel","kettle","kestrel","kiln","kite","koala","ladder","ladle","lagoon","lance","lantern","larch",
+      "lark","latch","lattice","laurel","ledge","lemur","lichen","lilac","linden","linen","lizard","llama","locket","lodge","lotus","lounge",
+      "lynx","magnet","magpie","mango","mantel","maple","marble","marina","marlin","marsh","mason","meadow","melody","melon","mentor","meteor",
+      "mitten","mocha","mortar","mosaic","moss","motif","myrtle","napkin","nautilus","nectar","needle","nickel","nimbus","nocturne","nutmeg","nylon",
+      "oasis","oatmeal","obelisk","ochre","octave","olive","onyx","opal","opera","orange","orbit","orchid","oriole","osprey","otter","oxford",
+      "oyster","paddle","pagoda","palette","panda","panel","pansy","paper","paprika","parcel","parrot","pastel","patina","pebble","pelican","pencil",
+      "peony","pepper","perch","peridot","petal","pewter","picnic","pigeon","pillar","pilot","pine","piper","plaid","planet","plank","plaza",
+      "plover","plume","pocket","pollen","pomelo","poplar","poppy","porch","portal","prairie","prism","puffin","pulley","pumice","puzzle","pylon",
+      "pyramid","quail","quarry","quartz","quasar","quiche","quill","quilt","quince","quiver","rabbit","racket","radish","rafter","raisin","ramble",
+      "rapids","raptor","ratchet","raven","ravine","record","redwood","reef","relic","remedy","resin","ribbon","ridge","ripple","river","rivet",
+      "robin","rocket","rosemary","rowan","rudder","russet","sable","saddle","saffron","sage","salmon","sandal","sapling","satchel","satin","saucer",
+      "savory","scone","scroll","scythe","season","sequoia","sesame","shale","shallot","shingle","shoal","shovel","shutter","shuttle","sierra","signal",
+      "silica","silo","silver","sketch","skillet","slate","sloop","socket","sonnet","sorrel","spade","sparrow","sphere","spice","spiral","spire",
+      "spruce","squash","stable","stanza","starling","stencil","steppe","stone","stork","stream","stride","stucco","studio","sugar","summit","sundial",
+      "sunset","swallow","swift","sycamore","symbol","tablet","tackle","talon","tamarind","tartan","teapot","temple","terrace","thistle","thrush","thyme",
+      "ticket","timber","tinsel","toffee","toggle","topaz","torch","toucan","tower","tractor","trail","trellis","trench","trinket","tripod","trolley",
+      "trout","trowel","truffle","trumpet","tulip","tundra","tunnel","turbine","turnip","turtle","tweed","twine","umber","urchin","valley","valve",
+      "vanilla","varnish","vault","vector","velvet","veranda","verge","vessel","viaduct","vigor","violet","viola","visor","vista","volcano","vortex",
+      "voyage","waffle","wagon","walnut","walrus","warbler","weasel","wedge","whale","wheat","wheel","whistle","willow","window","wombat","yarrow",
+      "yonder","zephyr","zinnia","zither","zodiac"
+    ];
+    const KEYBOARD_SEQS = [
+      "qwertyuiop","asdfghjkl","zxcvbnm","1234567890","1qaz","2wsx","3edc","4rfv","5tgb","6yhn","7ujm",
+      "qazwsx","wsxedc","edcrfv","7410","8520","9630","159","357","qweasdzxc","1q2w3e4r5t"
+    ];
+    const LEET_MAP = { "@":"a","4":"a","8":"b","3":"e","6":"g","9":"g","1":"i","!":"i","|":"l","0":"o","$":"s","5":"s","7":"t","+":"t","2":"z" };
+    const LEET_ALT = { ...LEET_MAP, "1":"l" };
+    const PRIORITY = { common_password:100, keyboard_walk:80, date_year:75, repeat:70, sequence:65, leetspeak:55, dictionary_word:50 };
+    const ATTACK_SCENARIOS = [
+      { name:"Online (Rate-Limited)", desc:"Web login protected by rate limiting, lockouts, or CAPTCHA.", gps:10 },
+      { name:"Online (Unthrottled)", desc:"Distributed login attack against an endpoint without rate limiting.", gps:1000 },
+      { name:"Offline (Argon2id / bcrypt)", desc:"Database breach using modern memory-hard or cost-hardened hashing.", gps:10000 },
+      { name:"Offline (SHA-256 / NTLM)", desc:"Leaked fast hashes attacked with a multi-GPU Hashcat rig.", gps:1e11 },
+      { name:"Nation-State / ASIC Cluster", desc:"Dedicated hardware cluster cracking unsalted fast hashes.", gps:1e13 }
+    ];
+    const HASH_ALGS = [
+      { name:"MD5", era:"1992 (Broken)", rate:"100B+ / sec", gps:1.2e11, mem:false, status:"Unsafe" },
+      { name:"SHA-256", era:"2001 (Fast Hash)", rate:"25B / sec", gps:2.5e10, mem:false, status:"Weak for Passwords" },
+      { name:"PBKDF2-HMAC-SHA256", era:"2000 (Key Stretching)", rate:"100K–1M / sec", gps:5e5, mem:false, status:"Acceptable" },
+      { name:"bcrypt", era:"1999 (Adaptive)", rate:"10K–100K / sec", gps:2.5e4, mem:false, status:"Recommended" },
+      { name:"Argon2id", era:"2015 (PHC Winner)", rate:"1K–10K / sec", gps:5e3, mem:true, status:"Best Practice" }
+    ];
+    const DEMO_SAMPLES = [
+      { label:"Classic weak", pwd:"password123" },
+      { label:"Keyboard + year", pwd:"Qwerty2025!" },
+      { label:"Leetspeak trap", pwd:"P@ssw0rd!" },
+      { label:"Word + date", pwd:"Winter@1999!" },
+      { label:"Passphrase", pwd:"amber-lantern-prairie-quartz-velvet" },
+      { label:"Random CSPRNG", pwd:"k9#Vm2!xQ7&pL4$zR8@n" }
+    ];
+    const LEVEL_LABELS = ["Very Weak", "Weak", "Fair", "Strong", "Very Strong"];
+    const LEVEL_VERDICTS = [
+      "Compromised almost immediately in an automated attack.",
+      "Vulnerable to dictionary rules and fast offline cracking.",
+      "Reasonable for low-risk accounts, but improvable with length or randomness.",
+      "Solid resistance against modern cracking rigs and automated rules.",
+      "Exceptional cryptographic strength — impractical to brute-force."
+    ];
+    const LEVEL_COLORS = ["#c92a2a","#c2410c","#a16207","#0f766e","#15803d"];
+    const state = { view:"analyzer", password:"Qwerty2025!", visible:true, analysis:null, labModel:"effective", simExp:11, genMode:"password", genSep:"-", genResult:null, history:[], toastTimer:null };
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    function showToast(msg) {
+      const el = $("toast"); el.textContent = msg; el.classList.add("is-visible");
+      clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => el.classList.remove("is-visible"), 1900);
+    }
+    async function copyText(txt, msg="Copied to clipboard") {
+      if (!txt) return;
+      try { await navigator.clipboard.writeText(txt); }
+      catch { const ta = document.createElement("textarea"); ta.value = txt; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); }
+      showToast(msg);
+    }
+    function fmtDuration(log10s) {
+      if (log10s < -3) return "Instant (< 1 ms)";
+      if (log10s < 0) return `${Math.round(Math.pow(10, log10s) * 1000)} ms`;
+      if (log10s < 12) {
+        const s = Math.pow(10, log10s);
+        if (s < 60) return s < 10 ? `${s.toFixed(1)} sec` : `${Math.round(s)} sec`;
+        const m = s / 60; if (m < 60) return m < 10 ? `${m.toFixed(1)} min` : `${Math.round(m)} min`;
+        const h = m / 60; if (h < 24) return h < 10 ? `${h.toFixed(1)} hrs` : `${Math.round(h)} hrs`;
+        const d = h / 24; if (d < 365.25) return d < 10 ? `${d.toFixed(1)} days` : `${Math.round(d)} days`;
+        const y = d / 365.25;
+        if (y < 1000) return y < 10 ? `${y.toFixed(1)} years` : `${Math.round(y).toLocaleString()} years`;
+        if (y < 1e6) return `${(y/1e3).toFixed(1)}K years`;
+        if (y < 1e9) return `${(y/1e6).toFixed(1)}M years`;
+        return `${(y/1e9).toFixed(1)}B years`;
+      }
+      const ly = log10s - Math.log10(365.25 * 86400);
+      if (ly < 9) { const y = Math.pow(10, ly); return y < 1e6 ? `${Math.round(y).toLocaleString()} years` : `${(y/1e6).toFixed(1)}M years`; }
+      if (ly < 12) return `${(Math.pow(10, ly)/1e9).toFixed(1)}B years`;
+      const e = Math.floor(ly), mant = Math.pow(10, ly - e);
+      return e > 15 ? `~10^${e} years` : `${mant.toFixed(1)} × 10^${e} years`;
+    }
+    function fmtKeyspace(bits) {
+      if (bits <= 0) return "1";
+      const l10 = bits * Math.log10(2);
+      if (l10 < 6) return Math.round(Math.pow(2, bits)).toLocaleString();
+      const e = Math.floor(l10), m = Math.pow(10, l10 - e);
+      return e >= 120 ? `~10^${e}` : `${m.toFixed(2)} × 10^${e}`;
+    }
+    function fmtRate(exp) {
+      const v = Math.pow(10, exp);
+      const h = v < 1e3 ? `${Math.round(v)}` : v < 1e6 ? `${(v/1e3).toFixed(v>=1e4?0:1)}K` : v < 1e9 ? `${(v/1e6).toFixed(v>=1e7?0:1)}M` : v < 1e12 ? `${(v/1e9).toFixed(v>=1e10?0:1)}B` : `${(v/1e12).toFixed(v>=1e13?0:1)}T`;
+      return `${h} guesses / sec (10^${Number(exp).toFixed(exp % 1 === 0 ? 0 : 1)})`;
+    }
+    function deleet(s, alt=false) { const t = alt ? LEET_ALT : LEET_MAP; return [...s].map(c => t[c.toLowerCase()] || c.toLowerCase()).join(""); }
+    function hasLeetSub(o, n) { for (let i=0;i<o.length;i++) if (o[i].toLowerCase()!==n[i] && LEET_MAP[o[i].toLowerCase()]) return true; return false; }
+
+    function detectPatterns(pwd, charE) {
+      if (!pwd) return [];
+      const cands = [], lower = pwd.toLowerCase();
+      if (COMMON_PASSWORDS[lower]) {
+        const r = COMMON_PASSWORDS[lower];
+        cands.push({ type:"common_password", label:"Top Common Password", token:pwd, start:0, end:pwd.length, sev:"high",
+          desc:`Matches #${r} in the common passwords list. Automated attacks try this almost instantly.`,
+          penalty:Math.max(charE*pwd.length - Math.min(Math.max(Math.log2(r),1),10), 0) });
+      } else {
+        let hit = false;
+        for (const alt of [false, true]) {
+          const norm = deleet(pwd, alt);
+          if (COMMON_PASSWORDS[norm] && hasLeetSub(pwd, norm)) {
+            const r = COMMON_PASSWORDS[norm];
+            cands.push({ type:"common_password", label:"Leetspeak Common Password", token:pwd, start:0, end:pwd.length, sev:"high", normalized:norm,
+              desc:`De-obfuscates to common password '${norm}' (#${r}).`,
+              penalty:Math.max(charE*pwd.length - Math.min(Math.max(Math.log2(r)+4.5,4),16), 0) });
+            hit = true; break;
+          }
+        }
+        if (!hit) {
+          const m = pwd.match(/^([^a-zA-Z]*?)([a-zA-Z@483691!|0$57+2]{5,})([^a-zA-Z]*?)$/);
+          if (m) {
+            const start = m[1].length, core = m[2];
+            for (const alt of [false, true]) {
+              const norm = deleet(core, alt);
+              if (COMMON_PASSWORDS[norm]) {
+                const r = COMMON_PASSWORDS[norm], isLeet = norm !== core.toLowerCase();
+                cands.push({ type:isLeet?"leetspeak":"common_password", label:isLeet?"Leetspeak Common Base":"Common Password Base",
+                  token:core, start, end:start+core.length, sev:"high", normalized:isLeet?norm:null,
+                  desc:isLeet?`Predictable leetspeak variant of '${norm}' (#${r}).`:`Built directly on common password '${norm}' (#${r}).`,
+                  penalty:Math.max(charE*core.length - (isLeet?Math.min(Math.max(Math.log2(r)+4,5),15):Math.min(Math.max(Math.log2(r),2),10)), 0) });
+                break;
+              }
+            }
+          }
+        }
+      }
+      const allRuns = [...KEYBOARD_SEQS, ...KEYBOARD_SEQS.map(s => [...s].reverse().join(""))];
+      for (let i=0;i<lower.length;) {
+        let bestLen=0, bestSeq="";
+        for (const seq of allRuns) for (let len=Math.min(lower.length-i,seq.length); len>=3; len--) {
+          const ch = lower.slice(i,i+len);
+          if (seq.includes(ch) && len>bestLen) { bestLen=len; bestSeq=ch; break; }
+        }
+        const digitsOnly=/^\d+$/.test(bestSeq), mono=digitsOnly && [...bestSeq].slice(1).every((c,k)=>Math.abs(c.charCodeAt(0)-bestSeq.charCodeAt(k))===1);
+        if (bestLen>=3 && (!digitsOnly || (bestLen>=4 && !mono))) {
+          cands.push({ type:"keyboard_walk", label:"Keyboard Walk", token:pwd.slice(i,i+bestLen), start:i, end:i+bestLen, sev:bestLen>=4?"high":"medium",
+            desc:"Adjacent keyboard keys dramatically narrow the search space.", penalty:Math.max(charE*bestLen-(3.5+0.8*(bestLen-3)), 1.5) });
+          i += bestLen;
+        } else i++;
+      }
+      for (let i=0;i<pwd.length-2;) {
+        if (!/[a-zA-Z0-9]/.test(pwd[i])) { i++; continue; }
+        const diff = pwd[i+1].toLowerCase().charCodeAt(0)-pwd[i].toLowerCase().charCodeAt(0);
+        if (diff!==1 && diff!==-1) { i++; continue; }
+        const isDigit = /\d/.test(pwd[i]); let j=i+1;
+        while (j+1<pwd.length && /[a-zA-Z0-9]/.test(pwd[j+1]) && /\d/.test(pwd[j+1])===isDigit && (pwd[j+1].toLowerCase().charCodeAt(0)-pwd[j].toLowerCase().charCodeAt(0))===diff) j++;
+        const len=j-i+1;
+        if (len>=3) {
+          cands.push({ type:"sequence", label:"Predictable Sequence", token:pwd.slice(i,j+1), start:i, end:j+1, sev:len>=4?"high":"medium",
+            desc:`${diff===1?"Ascending":"Descending"} sequence reduces randomness.`, penalty:Math.max(charE*len-(3+0.5*(len-3)), 1.5) });
+          i=j+1;
+        } else i++;
+      }
+      for (const m of pwd.matchAll(/(.)\1{2,}/g)) cands.push({ type:"repeat", label:"Repeated Characters", token:m[0], start:m.index, end:m.index+m[0].length, sev:m[0].length>=4?"high":"medium", desc:`'${m[1]}' repeats ${m[0].length} times consecutively.`, penalty:Math.max(charE*m[0].length-Math.max(charE*0.9,1.5),2) });
+      for (const m of pwd.matchAll(/(.{2,8})\1+/g)) { if (new Set(m[1]).size===1) continue; cands.push({ type:"repeat", label:"Repeated Pattern", token:m[0], start:m.index, end:m.index+m[0].length, sev:"medium", desc:`Chunk '${m[1]}' repeats multiple times.`, penalty:Math.max(charE*m[0].length-charE*m[1].length-1,2) }); }
+      for (const m of pwd.matchAll(/(?<!\d)((?:0[1-9]|[12]\d|3[01])[-/.](?:0[1-9]|1[0-2])[-/.](?:\d{2}|\d{4}))(?!\d)/g)) cands.push({ type:"date_year", label:"Date Pattern", token:m[1], start:m.index, end:m.index+m[1].length, sev:"high", desc:"Calendar dates cover a tiny fraction of digit combinations.", penalty:Math.max(charE*m[1].length-11,2) });
+      for (const m of pwd.matchAll(/(?<!\d)(19\d{2}|20[0-3]\d)(?!\d)/g)) { const y=Number(m[1]); cands.push({ type:"date_year", label:"Year Pattern", token:m[1], start:m.index, end:m.index+m[1].length, sev:"medium", desc:"Attackers append recent and birth years by default.", penalty:Math.max(charE*4-(y>=2015&&y<=2030?5.5:7.2),2) }); }
+      for (const [mode, txt] of [["plain", lower], ["leet", deleet(pwd, false)], ["alt", deleet(pwd, true)]]) {
+        for (let i=0;i<pwd.length;) {
+          if (!/[a-z]/.test(txt[i])) { i++; continue; }
+          let found = null;
+          for (let len=Math.min(14,pwd.length-i); len>=4; len--) {
+            const w = txt.slice(i,i+len);
+            if (!/^[a-z]+$/.test(w) || !COMMON_WORDS.has(w)) continue;
+            const raw = pwd.slice(i,i+len);
+            if (mode==="plain") { found=[len,w,false]; break; }
+            if (hasLeetSub(raw,w) && [...raw].filter(c=>/[a-zA-Z]/.test(c)).length>=Math.max(2,len-3)) { found=[len,w,true]; break; }
+          }
+          if (found) {
+            const [len,w,isLeet] = found;
+            cands.push({ type:isLeet?"leetspeak":"dictionary_word", label:isLeet?"Leetspeak Word":"Dictionary Word", token:pwd.slice(i,i+len), start:i, end:i+len, sev:isLeet?"medium":(len>=5?"medium":"low"), normalized:isLeet?w:null,
+              desc:isLeet?`Substitutes characters inside '${w}'.`:`Common word '${w}' is easily guessed unless part of a long passphrase.`, penalty:Math.max(charE*len-(9+(len>=7?2.5:0)+(isLeet?3.5:0)),1.5) });
+            i+=len;
+          } else i++;
+        }
+      }
+      cands.sort((a,b)=>(PRIORITY[b.type]-PRIORITY[a.type])||((b.end-b.start)-(a.end-a.start))||(a.start-b.start));
+      const occ=Array(pwd.length).fill(false), out=[];
+      for (const c of cands) { let busy=false; for(let k=c.start;k<c.end;k++) if(occ[k]){busy=true;break;} if(busy) continue; out.push(c); for(let k=c.start;k<c.end;k++) occ[k]=true; }
+      return out.sort((a,b)=>a.start-b.start);
+    }
+
+    function analyze(pwd) {
+      if (!pwd) return { empty:true, length:0, unique:0, score:0, level:0, patterns:[], checks:[], feedback:[], mathSteps:[], crackTimes:[] };
+      const len=pwd.length, uniq=new Set(pwd).size;
+      const cs={ lowercase:/[a-z]/.test(pwd), uppercase:/[A-Z]/.test(pwd), digits:/[0-9]/.test(pwd), symbols:/[!@#$%^&*()\-_=+\[\]{};:'",.<>?/\\|`~]/.test(pwd), space:/ /.test(pwd), unicode:[...pwd].some(c=>c.charCodeAt(0)>127) };
+      const bd=[]; let pool=0;
+      if(cs.lowercase){pool+=26;bd.push(26);} if(cs.uppercase){pool+=26;bd.push(26);} if(cs.digits){pool+=10;bd.push(10);} if(cs.symbols){pool+=32;bd.push(32);} if(cs.space){pool+=1;bd.push(1);} if(cs.unicode){pool+=64;bd.push(64);} if(!pool) pool=1;
+      const charE=Math.log2(pool), rawE=len*charE;
+      let patterns=detectPatterns(pwd,charE);
+      const parts=pwd.trim().split(/[\s\-_.]+/).filter(Boolean);
+      const words=parts.map(p=>p.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g,"")).filter(p=>/^[A-Za-z]{3,}$/.test(p));
+      const uWords=new Set(words.map(w=>w.toLowerCase()));
+      const isPhrase=parts.length>=3 && uWords.size>=3;
+      let phraseE=isPhrase ? uWords.size*(uWords.size>=4?12.92:11.2)+(cs.digits?3.3:0)+(/[!@#$%^&*+=?]/.test(pwd)?3.8:0) : 0;
+      const rawPen=patterns.reduce((s,p)=>s+p.penalty,0);
+      const ratio=uniq/len;
+      let repPen=(len>=6&&ratio<0.55)?(0.55-ratio)*rawE*0.45:0, effE;
+      if (isPhrase && !patterns.some(p=>p.type==="common_password")) {
+        const nw=patterns.filter(p=>p.type!=="dictionary_word").reduce((s,p)=>s+p.penalty,0);
+        effE=Math.max(Math.min(phraseE,rawE)-nw,4); patterns=patterns.filter(p=>p.type!=="dictionary_word"); repPen=0;
+      } else {
+        effE=Math.max(rawE-rawPen-repPen,1);
+        if (patterns.some(p=>p.type==="common_password"&&p.start===0&&p.end===len)) effE=Math.min(effE,patterns.some(p=>p.normalized)?16:10);
+      }
+      const level=effE<28?0:effE<45?1:effE<60?2:effE<80?3:4;
+      const score=effE<28?Math.round((effE/28)*24):effE<45?Math.round(25+((effE-28)/17)*22):effE<60?Math.round(48+((effE-45)/15)*21):effE<80?Math.round(70+((effE-60)/20)*18):Math.min(100,Math.round(89+Math.min(effE-80,48)/48*11));
+      const crackTimes=ATTACK_SCENARIOS.map(sc=>{ const l10e=Math.max(effE-1,0)*Math.log10(2)-Math.log10(sc.gps), l10r=Math.max(rawE-1,0)*Math.log10(2)-Math.log10(sc.gps); return {...sc,l10e,l10r,dispE:fmtDuration(l10e),dispR:fmtDuration(l10r)}; });
+      const cc=[cs.lowercase,cs.uppercase,cs.digits,cs.symbols].filter(Boolean).length;
+      const checks=[
+        {label:"At least 8 characters",passed:len>=8,detail:`${len} characters entered (NIST SP 800-63B minimum is 8).`},
+        {label:"12+ characters recommended",passed:len>=12,detail:len>=12?"Strong length foundation.":`Add ${12-len} more character(s).`},
+        {label:"Character diversity (or passphrase)",passed:cc>=3||(isPhrase&&len>=16),detail:isPhrase&&cc<3?"Passphrase length compensates for simpler characters.":`${cc} of 4 character classes used.`},
+        {label:"Not a common password",passed:!patterns.some(p=>p.type==="common_password"),detail:!patterns.some(p=>p.type==="common_password")?"No match in built-in weak list.":"Matched a well-known breached password."},
+        {label:"No keyboard walks or sequences",passed:!patterns.some(p=>p.type==="keyboard_walk"||p.type==="sequence"),detail:!patterns.some(p=>p.type==="keyboard_walk"||p.type==="sequence")?"No spatial or sequential runs found.":"Contains predictable keyboard or sequence run."},
+        {label:"No dates, years, or repeats",passed:!patterns.some(p=>p.type==="date_year"||p.type==="repeat"),detail:!patterns.some(p=>p.type==="date_year"||p.type==="repeat")?"No date stamps or repeats detected.":"Contains predictable date/year or repeated characters."}
+      ];
+      const feedback=[];
+      if(patterns.some(p=>p.type==="common_password")) feedback.push("Replace this immediately — it is a top target in credential-stuffing lists.");
+      if(patterns.some(p=>p.type==="leetspeak")) feedback.push("Avoid simple leetspeak like '@' for 'a' or '0' for 'o'; rules reverse them automatically.");
+      if(patterns.some(p=>p.type==="keyboard_walk")) feedback.push("Remove adjacent keyboard runs like 'qwerty' or 'asdf'.");
+      if(patterns.some(p=>p.type==="sequence")) feedback.push("Break up ascending or descending sequences like '1234' or 'abcd'.");
+      if(patterns.some(p=>p.type==="date_year")) feedback.push("Drop calendar dates and years — attackers append them by default.");
+      if(len<12) feedback.push(`Extend from ${len} to at least 14–16 characters.`);
+      if(!feedback.length) feedback.push(effE>=80?"Strong password! Store it in a password manager and never reuse it.":"Consider adding a few more random characters or an extra word for extra margin.");
+      const penTotal=Math.max(rawE-effE,0);
+      const mathSteps=[
+        {s:"1",t:"Measure Character Pool (R)",f:`R = ${bd.join(" + ")}`,r:`${pool} symbols`,d:"Sum of every character class detected."},
+        {s:"2",t:"Bits per Character",f:`log₂(${pool})`,r:`${charE.toFixed(2)} b/ch`,d:"Entropy per completely random character."},
+        {s:"3",t:"Raw Pool Entropy (Naive)",f:`${len} × ${charE.toFixed(2)}`,r:`${rawE.toFixed(2)} bits`,d:"Assumes every character is independent and random."},
+        isPhrase&&!patterns.some(p=>p.type==="common_password")
+          ? {s:"4",t:"Passphrase Word-Entropy Model",f:`${uWords.size} distinct words`,r:`${effE.toFixed(2)} bits`,d:"Word-list entropy model (Diceware / xkcd #936)."}
+          : {s:"4",t:"Subtract Pattern Penalties",f:`${rawE.toFixed(2)} − ${penTotal.toFixed(2)}`,r:`${effE.toFixed(2)} bits`,d:"Accounts for words, walks, sequences, dates & repeats."},
+        {s:"5",t:"Average Guesses (50% Keyspace)",f:`2^(${effE.toFixed(2)} − 1)`,r:`${fmtKeyspace(effE)}`,d:"Divide by guesses/sec to obtain median crack time."}
+      ];
+      const fast=crackTimes[3], ly=fast.l10e-Math.log10(365.25*86400);
+      const analogy=fast.l10e<-1?"Faster than a human blink.":fast.l10e<2?"Cracked before you finish reading this.":ly<0?"Hours to months of GPU time.":ly<2?"Comparable to a human lifetime.":ly<10.14?"Millions to billions of years.":"Longer than the age of the universe (~13.8B yrs).";
+      return {empty:false,length:len,unique:uniq,pool,charE,rawE,effE,gap:Math.max(rawE-effE,0),ksDisp:fmtKeyspace(effE),level,score,label:LEVEL_LABELS[level],verdict:LEVEL_VERDICTS[level],isPhrase,cs,patterns,checks,feedback,crackTimes,mathSteps,defaultCrack:fast.dispE,analogy};
+    }
+
+    function updateMeter(el, level, empty=false) {
+      [...el.children].forEach((seg, i) => {
+        const filled = !empty && i <= level;
+        seg.classList.toggle("is-filled", filled);
+        seg.style.backgroundColor = filled ? LEVEL_COLORS[level] : "";
+      });
+    }
+    function renderAnalyzer() {
+      const a = analyze(state.password); state.analysis = a;
+      $("char-counter").textContent = `${a.length} chars · ${a.unique} unique`;
+      document.querySelectorAll(".sample-chip").forEach(c => c.classList.toggle("is-active", c.dataset.pwd === state.password && state.password !== ""));
+      const surf = $("strength-surface");
+      if (a.empty) {
+        surf.dataset.level = "none"; $("strength-label").textContent = "Enter a password";
+        $("strength-verdict").textContent = "Type a candidate password or pick a demo preset.";
+        $("score-number").textContent = "—"; $("passphrase-badge" in document ? "passphrase-badge" : "passphrase-tag").classList.add("hidden");
+        updateMeter($("strength-meter"), 0, true);
+        ["metric-eff-entropy","metric-raw-entropy","metric-keyspace","metric-crack-time"].forEach(id => $(id).textContent = "—");
+        $("finding-count").textContent = "0 issues";
+        $("xray-stage").innerHTML = `<span class="xray-empty">Pattern highlights will appear here.</span>`;
+        $("findings-list").innerHTML = ""; $("policy-checklist").innerHTML = ""; $("feedback-list").innerHTML = ""; $("scenario-preview").innerHTML = "";
+        document.querySelectorAll(".charset-chip").forEach(c => c.classList.remove("is-present"));
+        return;
+      }
+      surf.dataset.level = String(a.level);
+      $("strength-label").textContent = a.label; $("strength-verdict").textContent = a.verdict;
+      $("passphrase-tag").classList.toggle("hidden", !a.isPhrase); $("score-number").textContent = String(a.score);
+      updateMeter($("strength-meter"), a.level, false);
+      $("metric-eff-entropy").textContent = `${a.effE.toFixed(1)} bits`;
+      $("metric-eff-sub").textContent = a.gap > 0.2 ? `−${a.gap.toFixed(1)} bits vs raw pool` : "No pattern penalty";
+      $("metric-raw-entropy").textContent = `${a.rawE.toFixed(1)} bits`;
+      $("metric-raw-sub").textContent = `${a.length} × log₂(${a.pool}) = ${a.charE.toFixed(2)} b/ch`;
+      $("metric-keyspace").textContent = a.ksDisp; $("metric-pool-sub").textContent = `Pool R = ${a.pool} symbols`;
+      $("metric-crack-time").textContent = a.defaultCrack; $("metric-analogy").textContent = a.analogy;
+
+      $("finding-count").textContent = a.patterns.length === 1 ? "1 issue" : `${a.patterns.length} issues`;
+      const disp = (s) => state.visible ? s : "•".repeat(s.length);
+      let html="", cur=0;
+      a.patterns.forEach((p, i) => {
+        if (p.start > cur) html += `<span class="xray-plain">${esc(disp(state.password.slice(cur, p.start)))}</span>`;
+        html += `<span class="xray-span" data-type="${esc(p.type)}" data-idx="${i}" title="${esc(p.label)}: −${p.penalty.toFixed(1)} bits">${esc(disp(state.password.slice(p.start, p.end)))}</span>`;
+        cur = p.end;
+      });
+      if (cur < state.password.length) html += `<span class="xray-plain">${esc(disp(state.password.slice(cur)))}</span>`;
+      $("xray-stage").innerHTML = html;
+
+      const oldClean = $("xray-stage").parentNode.querySelector(".xray-clean-note");
+      if (oldClean) oldClean.remove();
+      if (!a.patterns.length) {
+        $("findings-list").innerHTML = "";
+        const n = document.createElement("div"); n.className = "xray-clean-note";
+        n.textContent = "✓ No predictable words, walks, sequences, repeats, or dates detected.";
+        $("xray-stage").parentNode.appendChild(n);
+      } else {
+        $("findings-list").innerHTML = a.patterns.map((p, i) => `
+          <div class="finding-item" data-idx="${i}">
+            <div class="finding-head"><span class="finding-title"><span class="finding-dot ${esc(p.sev)}"></span>${esc(p.label)}</span><span class="finding-penalty">−${p.penalty.toFixed(1)} bits</span></div>
+            <div><span class="finding-token">${esc(disp(p.token))}</span>${p.normalized && state.visible ? ` <span class="metric-sub">→ "${esc(p.normalized)}"</span>` : ""}</div>
+            <p class="finding-desc">${esc(p.desc)}</p>
+          </div>`).join("");
+        const foc = (i, on) => document.querySelectorAll(`[data-idx="${i}"]`).forEach(el => el.classList.toggle("is-focused", on));
+        document.querySelectorAll(".xray-span, .finding-item").forEach(el => {
+          el.addEventListener("mouseenter", () => foc(el.dataset.idx, true));
+          el.addEventListener("mouseleave", () => foc(el.dataset.idx, false));
+        });
+      }
+      document.querySelectorAll(".charset-chip").forEach(c => c.classList.toggle("is-present", Boolean(a.cs[c.dataset.key])));
+      $("policy-checklist").innerHTML = a.checks.map(c => `<li class="check-item ${c.passed?'is-pass':'is-fail'}"><span class="check-icon">${c.passed?'✓':'×'}</span><div><span class="check-label">${esc(c.label)}</span><span class="check-detail">${esc(c.detail)}</span></div></li>`).join("");
+      $("feedback-list").innerHTML = a.feedback.map(t => `<li>${esc(t)}</li>`).join("");
+      $("scenario-preview").innerHTML = a.crackTimes.map(sc => `<div class="scenario-row"><div><div class="scenario-name">${esc(sc.name)}</div><div class="scenario-desc">${esc(sc.desc)}</div></div><div class="scenario-time ${sc.l10e<1?'is-instant':sc.l10e<5.5?'is-weak':sc.l10e>=7.5?'is-strong':''}">${esc(sc.dispE)}</div></div>`).join("");
+    }
+
+    function renderLab() {
+      const a = state.analysis, ok = a && !a.empty, isRaw = state.labModel === "raw";
+      $("lab-pwd-preview").textContent = ok ? (state.visible ? state.password : "•".repeat(state.password.length)) : "No password entered yet";
+      $("model-effective-btn").classList.toggle("is-active", !isRaw);
+      $("model-raw-btn").classList.toggle("is-active", isRaw);
+      $("sim-model-name").textContent = isRaw ? "Raw Pool" : "Effective";
+      $("lab-raw-bits").textContent = `${ok?a.rawE.toFixed(1):"0.0"} bits`;
+      $("lab-eff-bits").textContent = `${ok?a.effE.toFixed(1):"0.0"} bits`;
+      $("bar-raw-entropy").style.width = `${ok?Math.min(100,a.rawE/128*100):0}%`;
+      $("bar-eff-entropy").style.width = `${ok?Math.min(100,a.effE/128*100):0}%`;
+      $("bar-eff-entropy").style.backgroundColor = ok ? LEVEL_COLORS[a.level] : "#0f5c58";
+      const gb = $("entropy-gap-badge");
+      if (!ok) { gb.textContent="Gap: —"; gb.classList.remove("has-gap"); }
+      else if (a.gap > 1) { gb.textContent=`Illusion gap: −${a.gap.toFixed(1)} bits`; gb.classList.add("has-gap"); }
+      else { gb.textContent="No gap — true randomness"; gb.classList.remove("has-gap"); }
+      $("math-steps-grid").innerHTML = ok ? a.mathSteps.map(st => `<div class="math-step-card"><span class="step-num">Step ${st.s}</span><span class="step-title">${esc(st.t)}</span><div class="step-formula">${esc(st.f)}</div><span class="step-result">${esc(st.r)}</span><span class="step-desc">${esc(st.d)}</span></div>`).join("") : `<div class="xray-empty">Select a password on the Analyzer tab first.</div>`;
+      updateSim();
+      const pct = (l) => ((Math.max(-2, Math.min(18, l)) + 2) / 20) * 97 + 3;
+      const barCol = (l) => l < 1 ? LEVEL_COLORS[0] : l < 4.5 ? LEVEL_COLORS[1] : l < 7.5 ? LEVEL_COLORS[2] : l < 10.5 ? LEVEL_COLORS[3] : LEVEL_COLORS[4];
+      $("log-chart").innerHTML = ok ? a.crackTimes.map(sc => {
+        const l = isRaw ? sc.l10r : sc.l10e, d = isRaw ? sc.dispR : sc.dispE;
+        return `<div class="log-row"><span class="log-label">${esc(sc.name)}</span><div class="log-track"><div class="log-bar" style="width:${pct(l).toFixed(1)}%;background:${barCol(l)}"></div></div><span class="log-value">${esc(d)}</span></div>`;
+      }).join("") : "";
+      const bits = ok ? (isRaw ? a.rawE : a.effE) : 0;
+      const stCls = (s) => s.includes("Unsafe")?"unsafe":s.includes("Weak")?"weak":s.includes("Acceptable")?"ok":s.includes("Recommended")?"good":"best";
+      $("hash-table-body").innerHTML = HASH_ALGS.map(h => `<tr><td><strong>${esc(h.name)}</strong></td><td>${esc(h.era)}</td><td class="mono">${esc(h.rate)}</td><td class="mono"><strong>${ok?fmtDuration(Math.max(bits-1,0)*Math.log10(2)-Math.log10(h.gps)):"—"}</strong></td><td>${h.mem?"Yes":"No"}</td><td><span class="status-tag ${stCls(h.status)}">${esc(h.status)}</span></td></tr>`).join("");
+    }
+    function updateSim() {
+      $("sim-rate-display").textContent = fmtRate(state.simExp);
+      const a = state.analysis; if (!a || a.empty) { $("sim-time-display").textContent = "—"; return; }
+      const bits = state.labModel === "raw" ? a.rawE : a.effE;
+      const l = Math.max(bits - 1, 0) * Math.log10(2) - Number(state.simExp);
+      $("sim-time-display").textContent = fmtDuration(l);
+      $("sim-time-display").style.color = l < 1 ? LEVEL_COLORS[0] : l < 5 ? LEVEL_COLORS[1] : LEVEL_COLORS[4];
+    }
+
+    function randInt(max) {
+      const buf = new Uint32Array(1), limit = Math.floor(0x100000000 / max) * max;
+      let v; do { crypto.getRandomValues(buf); v = buf[0]; } while (v >= limit);
+      return v % max;
+    }
+    function shuffle(arr) { for (let i=arr.length-1; i>0; i--) { const j=randInt(i+1); [arr[i],arr[j]]=[arr[j],arr[i]]; } }
+
+    function generate(pushHist=true) {
+      let value="", genBits=0, meta="";
+      if (state.genMode === "password") {
+        const len = Number($("pwd-length").value); $("pwd-length-val").textContent = `${len} chars`;
+        const clean = (s) => $("opt-ambiguous").checked ? s.replace(/[0Ol1I|`'"]/g,"") : s;
+        const pools=[];
+        if($("opt-lower").checked) pools.push(clean("abcdefghijklmnopqrstuvwxyz"));
+        if($("opt-upper").checked) pools.push(clean("ABCDEFGHIJKLMNOPQRSTUVWXYZ"));
+        if($("opt-digits").checked) pools.push(clean("0123456789"));
+        if($("opt-symbols").checked) pools.push(clean("!@#$%^&*()-_=+[]{}:,.?"));
+        if(!pools.length){ $("opt-lower").checked=true; pools.push(clean("abcdefghijklmnopqrstuvwxyz")); showToast("At least one character set must stay enabled"); }
+        const all=pools.join(""), out=pools.slice(0,len).map(p=>p[randInt(p.length)]);
+        while(out.length<len) out.push(all[randInt(all.length)]);
+        shuffle(out); value=out.join(""); genBits=len*Math.log2(all.length);
+        const a=analyze(value); meta=`${a.label} · Pool R = ${all.length} chars · ${a.defaultCrack} vs SHA-256`;
+        state.genResult={value,bits:genBits,analysis:a,mode:"Random"};
+      } else {
+        const n=Number($("phrase-words").value); $("phrase-words-val").textContent=`${n} words`;
+        const words=Array.from({length:n},()=>{ const w=PASSPHRASE_WORDS[randInt(PASSPHRASE_WORDS.length)]; return $("opt-capitalize").checked?w[0].toUpperCase()+w.slice(1):w; });
+        genBits=n*Math.log2(PASSPHRASE_WORDS.length);
+        let suf=""; if($("opt-phrase-num").checked){suf+=String(randInt(90)+10);genBits+=Math.log2(90);}
+        if($("opt-phrase-sym").checked){const s="!@#$%&*?+=";suf+=s[randInt(s.length)];genBits+=Math.log2(s.length);}
+        if(suf) words[words.length-1]+=suf;
+        value=words.join(state.genSep);
+        const a=analyze(value), bpw=Math.log2(PASSPHRASE_WORDS.length).toFixed(2);
+        meta=`${a.label} · ${bpw} bits/word from ${PASSPHRASE_WORDS.length}-word list · ${a.defaultCrack} vs SHA-256`;
+        $("passphrase-wordlist-note").innerHTML=`Words drawn uniformly via <code>crypto.getRandomValues()</code> from a built-in ${PASSPHRASE_WORDS.length}-word list (<code>log₂(${PASSPHRASE_WORDS.length}) ≈ ${bpw} bits/word</code>).`;
+        state.genResult={value,bits:genBits,analysis:a,mode:"Phrase"};
+      }
+      $("gen-output").textContent=value; $("gen-entropy-badge").textContent=`${genBits.toFixed(1)} bits (CSPRNG)`;
+      $("gen-meta-text").textContent=meta; updateMeter($("gen-meter"), state.genResult.analysis.level, false);
+      if (pushHist) { state.history.unshift({value,bits:genBits,mode:state.genResult.mode}); if(state.history.length>8) state.history.pop(); renderHistory(); }
+    }
+    function renderHistory() {
+      $("history-list").innerHTML = state.history.length ? state.history.map((h, i) => `<div class="history-item"><span class="history-value">${esc(h.value)}</span><div class="history-meta"><span class="history-bits">${h.bits.toFixed(1)} bits · ${h.mode}</span><button type="button" class="outline-btn" data-hc="${i}" style="padding:5px 10px;font-size:12px;">Copy</button></div></div>`).join("") : `<div class="xray-empty">Generated items from this session will appear here.</div>`;
+      $("history-list").querySelectorAll("[data-hc]").forEach(b => b.onclick = () => copyText(state.history[b.dataset.hc].value, "Copied from history"));
+    }
+    function switchView(v) {
+      state.view=v;
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("is-active", b.dataset.view===v));
+      document.querySelectorAll(".view").forEach(s => s.classList.toggle("is-active", s.id===`view-${v}`));
+      if(v==="lab") renderLab(); if(v==="generator" && !state.genResult) generate(true);
+      window.location.hash=v;
+    }
+
+    document.querySelectorAll(".nav-tab").forEach(b => b.onclick = () => switchView(b.dataset.view));
+    $("brand-home").onclick = (e) => { e.preventDefault(); switchView("analyzer"); };
+    $("jump-to-lab").onclick = () => switchView("lab");
+    $("lab-edit-btn").onclick = () => { switchView("analyzer"); $("password-input").focus(); };
+    $("password-input").value = state.password;
+    $("password-input").oninput = () => { state.password = $("password-input").value; renderAnalyzer(); };
+    $("toggle-visibility").onclick = () => {
+      state.visible=!state.visible; $("password-input").type=state.visible?"text":"password";
+      $("eye-open-icon").classList.toggle("hidden",!state.visible); $("eye-closed-icon").classList.toggle("hidden",state.visible);
+      renderAnalyzer(); if(state.view==="lab") renderLab();
+    };
+    $("copy-input-btn").onclick = () => copyText(state.password, "Password copied");
+    $("clear-input-btn").onclick = () => { state.password=""; $("password-input").value=""; renderAnalyzer(); $("password-input").focus(); };
+    $("samples-list").innerHTML = DEMO_SAMPLES.map(s => `<button type="button" class="sample-chip" data-pwd="${esc(s.pwd)}">${esc(s.label)}</button>`).join("");
+    document.querySelectorAll(".sample-chip").forEach(c => c.onclick = () => { state.password=c.dataset.pwd; $("password-input").value=state.password; renderAnalyzer(); });
+    document.querySelectorAll("[data-model]").forEach(b => b.onclick = () => { state.labModel=b.dataset.model; renderLab(); });
+    $("sim-speed-slider").oninput = () => { state.simExp=Number($("sim-speed-slider").value); document.querySelectorAll(".preset-btn").forEach(p=>p.classList.toggle("is-active",Math.abs(Number(p.dataset.exp)-state.simExp)<0.05)); updateSim(); };
+    document.querySelectorAll(".preset-btn").forEach(b => b.onclick = () => { state.simExp=Number(b.dataset.exp); $("sim-speed-slider").value=state.simExp; document.querySelectorAll(".preset-btn").forEach(x=>x.classList.toggle("is-active",x===b)); updateSim(); });
+    document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+      state.genMode=b.dataset.mode;
+      document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("is-active",x===b));
+      $("opts-password").classList.toggle("hidden",state.genMode!=="password");
+      $("opts-passphrase").classList.toggle("hidden",state.genMode!=="passphrase");
+      generate(true);
+    });
+    ["pwd-length","opt-upper","opt-lower","opt-digits","opt-symbols","opt-ambiguous","phrase-words","opt-capitalize","opt-phrase-num","opt-phrase-sym"].forEach(id => $(id).addEventListener($(id).type==="range"?"input":"change",()=>generate(false)));
+    document.querySelectorAll(".sep-btn").forEach(b => b.onclick = () => { state.genSep=b.dataset.sep; document.querySelectorAll(".sep-btn").forEach(x=>x.classList.toggle("is-active",x===b)); generate(false); });
+    $("gen-copy-btn").onclick = () => state.genResult && copyText(state.genResult.value, "Generated value copied");
+    $("gen-refresh-btn").onclick = () => generate(true);
+    $("gen-analyze-btn").onclick = () => { if(!state.genResult) return; state.password=state.genResult.value; $("password-input").value=state.password; renderAnalyzer(); switchView("lab"); };
+    $("clear-history-btn").onclick = () => { state.history=[]; renderHistory(); showToast("Session history cleared"); };
+
+    renderAnalyzer(); renderHistory();
+    const h = window.location.hash.replace("#","");
+    if (h==="lab" || h==="generator") switchView(h);
+  })();
+  </script>
+</body>
+</html>

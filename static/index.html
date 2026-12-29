@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CipherGauge — Password Strength Analyzer &amp; Security Lab</title>
+  <meta
+    name="description"
+    content="Analyze password strength locally with real-time entropy calculations, pattern detection, attack-speed crack-time simulations, and a CSPRNG password &amp; passphrase generator."
+  />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='7' fill='%2317191C'/%3E%3Cpath d='M8.5 17.5a6.2 6.2 0 1 1 11 0' stroke='%23F6F5F0' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cline x1='14' y1='15.5' x2='17.8' y2='11.2' stroke='%2334D399' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='16' r='1.6' fill='%23F6F5F0'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#analyzer" class="brand" id="brand-home" aria-label="CipherGauge home">
+        <svg class="brand-mark" width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="7" fill="#17191C" />
+          <path d="M8.5 17.5a6.2 6.2 0 1 1 11 0" stroke="#F6F5F0" stroke-width="2" stroke-linecap="round" />
+          <line x1="14" y1="15.5" x2="17.8" y2="11.2" stroke="#34D399" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="14" cy="16" r="1.6" fill="#F6F5F0" />
+        </svg>
+        <span class="brand-name">CipherGauge</span>
+      </a>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Primary sections">
+        <button
+          class="nav-tab is-active"
+          id="tab-analyzer"
+          role="tab"
+          aria-selected="true"
+          aria-controls="view-analyzer"
+          data-view="analyzer"
+          type="button"
+        >
+          Analyzer
+        </button>
+        <button
+          class="nav-tab"
+          id="tab-lab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="view-lab"
+          data-view="lab"
+          type="button"
+        >
+          Attack &amp; Math Lab
+        </button>
+        <button
+          class="nav-tab"
+          id="tab-generator"
+          role="tab"
+          aria-selected="false"
+          aria-controls="view-generator"
+          data-view="generator"
+          type="button"
+        >
+          Generator
+        </button>
+      </nav>
+
+      <div class="privacy-note" title="All analysis runs strictly in memory on this local server. Passwords are never saved or logged.">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>Local &amp; private</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== VIEW 1: ANALYZER ==================== -->
+    <section id="view-analyzer" class="view is-active" role="tabpanel" aria-labelledby="tab-analyzer">
+      <div class="page-intro">
+        <h1>Password Strength Analyzer</h1>
+        <p class="subtitle">
+          Measure real-world entropy, expose hidden patterns, and compare crack times across realistic attack models.
+        </p>
+      </div>
+
+      <!-- Input Surface -->
+      <div class="surface input-surface">
+        <div class="input-label-row">
+          <label for="password-input" class="field-label">Test a password or passphrase</label>
+          <span class="char-counter" id="char-counter">0 chars · 0 unique</span>
+        </div>
+
+        <div class="password-field">
+          <input
+            type="text"
+            id="password-input"
+            class="password-input"
+            placeholder="Type a password or pick a demo sample below..."
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="field-actions">
+            <button type="button" class="icon-btn" id="toggle-visibility" title="Hide password" aria-label="Toggle password visibility">
+              <svg id="eye-open-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="eye-closed-icon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"></path>
+                <path d="M9.9 4.24A10.7 10.7 0 0 1 12 4c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.16 3.19"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="copy-input-btn" title="Copy password" aria-label="Copy password">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="clear-input-btn" title="Clear" aria-label="Clear password">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="samples-row">
+          <span class="samples-label">Try a demo:</span>
+          <div class="samples-list" id="samples-list"></div>
+        </div>
+      </div>
+
+      <!-- Strength Readout Surface -->
+      <div class="surface strength-surface" id="strength-surface" data-level="none">
+        <div class="strength-top">
+          <div class="verdict-block">
+            <div class="verdict-heading-row">
+              <span class="strength-label" id="strength-label">Enter a password</span>
+              <span class="passphrase-tag hidden" id="passphrase-tag">Passphrase model</span>
+            </div>
+            <p class="verdict-text" id="strength-verdict">
+              Type a candidate password or choose a demo preset to inspect its entropy, weaknesses, and crack times.
+            </p>
+          </div>
+          <div class="score-block" aria-live="polite">
+            <span class="score-number" id="score-number">—</span>
+            <span class="score-denom">/ 100</span>
+          </div>
+        </div>
+
+        <div class="meter-bars" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="strength-meter">
+          <span class="meter-seg"></span>
+          <span class="meter-seg"></span>
+          <span class="meter-seg"></span>
+          <span class="meter-seg"></span>
+          <span class="meter-seg"></span>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-cell">
+            <span class="metric-title">Effective Entropy</span>
+            <span class="metric-value" id="metric-eff-entropy">—</span>
+            <span class="metric-sub" id="metric-eff-sub">After pattern penalties</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-title">Raw Pool Entropy</span>
+            <span class="metric-value" id="metric-raw-entropy">—</span>
+            <span class="metric-sub" id="metric-raw-sub">Naive L × log₂(R)</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-title">Keyspace Size</span>
+            <span class="metric-value" id="metric-keyspace">—</span>
+            <span class="metric-sub" id="metric-pool-sub">Effective combinations</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-title">Offline Crack (SHA-256)</span>
+            <span class="metric-value" id="metric-crack-time">—</span>
+            <span class="metric-sub" id="metric-analogy">At 100B guesses / sec</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Password X-Ray Pattern Visualizer -->
+      <div class="surface xray-surface" id="xray-surface">
+        <div class="surface-head">
+          <div>
+            <h2>Pattern X-Ray</h2>
+            <p class="surface-desc">Highlights exact substrings that reduce unpredictability under dictionary, rule, and spatial attacks.</p>
+          </div>
+          <span class="finding-count" id="finding-count">0 issues</span>
+        </div>
+
+        <div class="xray-stage" id="xray-stage">
+          <span class="xray-empty">Pattern highlights will appear here once you enter a password.</span>
+        </div>
+
+        <div class="findings-list" id="findings-list"></div>
+      </div>
+
+      <!-- Lower Split Grid -->
+      <div class="split-grid">
+        <!-- Left: Composition, Policy Checklist, Advice -->
+        <div class="surface">
+          <div class="surface-head">
+            <div>
+              <h2>Guidance &amp; Checks</h2>
+              <p class="surface-desc">NIST SP 800-63B inspired hygiene checks and character pool coverage.</p>
+            </div>
+          </div>
+
+          <div class="charset-row" id="charset-row">
+            <span class="charset-chip" data-key="lowercase">a–z Lower</span>
+            <span class="charset-chip" data-key="uppercase">A–Z Upper</span>
+            <span class="charset-chip" data-key="digits">0–9 Digits</span>
+            <span class="charset-chip" data-key="symbols">!@# Symbols</span>
+            <span class="charset-chip" data-key="space">Space</span>
+            <span class="charset-chip" data-key="unicode">Unicode</span>
+          </div>
+
+          <ul class="checklist" id="policy-checklist"></ul>
+
+          <div class="feedback-block" id="feedback-block">
+            <h3>Recommended improvements</h3>
+            <ul class="feedback-list" id="feedback-list"></ul>
+          </div>
+        </div>
+
+        <!-- Right: Crack Time Preview -->
+        <div class="surface">
+          <div class="surface-head">
+            <div>
+              <h2>Attack Scenarios</h2>
+              <p class="surface-desc">Estimated median time to crack (50% of effective keyspace).</p>
+            </div>
+            <button type="button" class="text-link-btn" id="jump-to-lab">
+              Math Lab →
+            </button>
+          </div>
+
+          <div class="scenario-table" id="scenario-preview"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ATTACK & MATH LAB ==================== -->
+    <section id="view-lab" class="view" role="tabpanel" aria-labelledby="tab-lab">
+      <div class="page-intro">
+        <h1>Attack &amp; Math Lab</h1>
+        <p class="subtitle">
+          See the exact math behind password entropy, why predictable patterns collapse strength, and how hashing speed changes defense.
+        </p>
+      </div>
+
+      <!-- Lab Password Selector -->
+      <div class="surface lab-bar">
+        <div class="lab-active-info">
+          <span class="field-label">Active password under study</span>
+          <div class="lab-pwd-preview" id="lab-pwd-preview">No password entered yet</div>
+        </div>
+        <div class="lab-bar-actions">
+          <div class="segmented" role="group" aria-label="Entropy calculation model">
+            <button type="button" class="seg-btn is-active" id="model-effective-btn" data-model="effective">
+              Effective (Real-World)
+            </button>
+            <button type="button" class="seg-btn" id="model-raw-btn" data-model="raw">
+              Raw Pool (Naive)
+            </button>
+          </div>
+          <button type="button" class="outline-btn" id="lab-edit-btn">Edit Password</button>
+        </div>
+      </div>
+
+      <!-- Illusion Gap Visual -->
+      <div class="surface gap-surface">
+        <div class="surface-head">
+          <div>
+            <h2>Naive vs. Effective Entropy</h2>
+            <p class="surface-desc">
+              Traditional meters trust raw character variety (<code>L × log₂(R)</code>). Attackers exploit human patterns to slash the true search space.
+            </p>
+          </div>
+          <span class="gap-pill" id="entropy-gap-badge">Gap: —</span>
+        </div>
+
+        <div class="entropy-compare">
+          <div class="compare-row">
+            <div class="compare-meta">
+              <span class="compare-label">Raw pool entropy (naive)</span>
+              <span class="compare-val mono" id="lab-raw-bits">0.0 bits</span>
+            </div>
+            <div class="compare-track">
+              <div class="compare-fill is-raw" id="bar-raw-entropy" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="compare-row">
+            <div class="compare-meta">
+              <span class="compare-label">Effective entropy (pattern-adjusted)</span>
+              <span class="compare-val mono" id="lab-eff-bits">0.0 bits</span>
+            </div>
+            <div class="compare-track">
+              <div class="compare-fill is-effective" id="bar-eff-entropy" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="entropy-scale-ticks mono">
+          <span>0 bits</span>
+          <span>32 bits</span>
+          <span>64 bits (Strong)</span>
+          <span>96 bits</span>
+          <span>128+ bits</span>
+        </div>
+      </div>
+
+      <!-- Step-by-step live math -->
+      <div class="surface">
+        <div class="surface-head">
+          <div>
+            <h2>Step-by-Step Entropy Calculation</h2>
+            <p class="surface-desc">Live formula substitution using the active password.</p>
+          </div>
+        </div>
+        <div class="math-steps-grid" id="math-steps-grid"></div>
+      </div>
+
+      <!-- Interactive Hardware Crack Simulator -->
+      <div class="surface">
+        <div class="surface-head">
+          <div>
+            <h2>Interactive Crack-Time Simulator</h2>
+            <p class="surface-desc">Drag the attack speed slider to simulate anything from a rate-limited login form to a specialized cracking cluster.</p>
+          </div>
+        </div>
+
+        <div class="simulator-box">
+          <div class="sim-top">
+            <div>
+              <span class="sim-label">Attacker guess rate</span>
+              <div class="sim-rate mono" id="sim-rate-display">100B guesses / sec (10¹¹)</div>
+            </div>
+            <div class="sim-output">
+              <span class="sim-label">Estimated crack time (<span id="sim-model-name">Effective</span>)</span>
+              <div class="sim-time mono" id="sim-time-display">—</div>
+            </div>
+          </div>
+
+          <input
+            type="range"
+            id="sim-speed-slider"
+            class="range-slider"
+            min="1"
+            max="14"
+            step="0.25"
+            value="11"
+            aria-label="Attacker guesses per second (log10 scale)"
+          />
+
+          <div class="sim-presets" id="sim-presets">
+            <button type="button" class="preset-btn" data-exp="1">Web Login (10/s)</button>
+            <button type="button" class="preset-btn" data-exp="3.7">Argon2id (5K/s)</button>
+            <button type="button" class="preset-btn" data-exp="9.7">Single RTX 4090 (5B/s)</button>
+            <button type="button" class="preset-btn is-active" data-exp="11">8-GPU Rig (100B/s)</button>
+            <button type="button" class="preset-btn" data-exp="13">ASIC Cluster (10T/s)</button>
+          </div>
+        </div>
+
+        <div class="log-chart-wrap">
+          <h3>Crack time comparison (log₁₀ scale)</h3>
+          <div class="log-chart" id="log-chart"></div>
+          <div class="log-axis mono">
+            <span>&lt;1 sec</span>
+            <span>1 min</span>
+            <span>1 day</span>
+            <span>1 year</span>
+            <span>1K yrs</span>
+            <span>1B+ yrs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hash Algorithms Reference -->
+      <div class="surface">
+        <div class="surface-head">
+          <div>
+            <h2>Why Password Hashing Matters</h2>
+            <p class="surface-desc">The exact same password survives centuries under Argon2id yet falls in milliseconds under unsalted MD5 or SHA-256.</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Era</th>
+                <th>Approx. GPU Rate</th>
+                <th>Crack Time (Active)</th>
+                <th>Memory-Hard</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="hash-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: GENERATOR ==================== -->
+    <section id="view-generator" class="view" role="tabpanel" aria-labelledby="tab-generator">
+      <div class="page-intro">
+        <h1>Secure Generator</h1>
+        <p class="subtitle">
+          Generate cryptographically random passwords or Diceware-style passphrases powered by Python's <code>secrets</code> CSPRNG.
+        </p>
+      </div>
+
+      <div class="surface generator-surface">
+        <div class="gen-mode-bar">
+          <div class="segmented" role="group" aria-label="Generator mode">
+            <button type="button" class="seg-btn is-active" id="gen-mode-password" data-mode="password">
+              Random Password
+            </button>
+            <button type="button" class="seg-btn" id="gen-mode-passphrase" data-mode="passphrase">
+              Memorable Passphrase
+            </button>
+          </div>
+          <span class="gen-badge mono" id="gen-entropy-badge">— bits</span>
+        </div>
+
+        <div class="gen-output-box">
+          <div class="gen-output mono" id="gen-output">—</div>
+          <div class="gen-output-actions">
+            <button type="button" class="primary-btn" id="gen-copy-btn">Copy</button>
+            <button type="button" class="outline-btn" id="gen-refresh-btn">Regenerate</button>
+            <button type="button" class="outline-btn" id="gen-analyze-btn">Analyze in Lab →</button>
+          </div>
+        </div>
+
+        <div class="gen-strength-row">
+          <div class="meter-bars compact" id="gen-meter">
+            <span class="meter-seg"></span>
+            <span class="meter-seg"></span>
+            <span class="meter-seg"></span>
+            <span class="meter-seg"></span>
+            <span class="meter-seg"></span>
+          </div>
+          <span class="gen-meta-text" id="gen-meta-text">Loading generator...</span>
+        </div>
+
+        <!-- Random Password Options -->
+        <div class="gen-options" id="opts-password">
+          <div class="option-slider-row">
+            <div class="option-slider-head">
+              <label for="pwd-length" class="field-label">Length</label>
+              <span class="mono slider-val" id="pwd-length-val">20 chars</span>
+            </div>
+            <input type="range" id="pwd-length" class="range-slider" min="8" max="64" value="20" />
+          </div>
+
+          <div class="checkbox-grid">
+            <label class="toggle-card">
+              <input type="checkbox" id="opt-upper" checked />
+              <span>Uppercase <code class="mono">A–Z</code></span>
+            </label>
+            <label class="toggle-card">
+              <input type="checkbox" id="opt-lower" checked />
+              <span>Lowercase <code class="mono">a–z</code></span>
+            </label>
+            <label class="toggle-card">
+              <input type="checkbox" id="opt-digits" checked />
+              <span>Digits <code class="mono">0–9</code></span>
+            </label>
+            <label class="toggle-card">
+              <input type="checkbox" id="opt-symbols" checked />
+              <span>Symbols <code class="mono">!@#…</code></span>
+            </label>
+            <label class="toggle-card">
+              <input type="checkbox" id="opt-ambiguous" />
+              <span>Avoid ambiguous <code class="mono">0/O 1/l/I</code></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Passphrase Options -->
+        <div class="gen-options hidden" id="opts-passphrase">
+          <div class="option-slider-row">
+            <div class="option-slider-head">
+              <label for="phrase-words" class="field-label">Word count</label>
+              <span class="mono slider-val" id="phrase-words-val">5 words</span>
+            </div>
+            <input type="range" id="phrase-words" class="range-slider" min="3" max="8" value="5" />
+          </div>
+
+          <div class="phrase-controls-row">
+            <div class="sep-group">
+              <span class="field-label">Separator</span>
+              <div class="sep-buttons" id="sep-buttons">
+                <button type="button" class="sep-btn is-active" data-sep="-">Hyphen (-)</button>
+                <button type="button" class="sep-btn" data-sep="_">Underscore (_)</button>
+                <button type="button" class="sep-btn" data-sep=".">Dot (.)</button>
+                <button type="button" class="sep-btn" data-sep=" ">Space</button>
+              </div>
+            </div>
+            <div class="checkbox-grid compact-grid">
+              <label class="toggle-card">
+                <input type="checkbox" id="opt-capitalize" checked />
+                <span>Capitalize words</span>
+              </label>
+              <label class="toggle-card">
+                <input type="checkbox" id="opt-phrase-num" />
+                <span>Append number</span>
+              </label>
+              <label class="toggle-card">
+                <input type="checkbox" id="opt-phrase-sym" />
+                <span>Append symbol</span>
+              </label>
+            </div>
+          </div>
+
+          <p class="generator-footnote" id="passphrase-wordlist-note">
+            Words are drawn uniformly using <code>secrets.choice()</code> from a built-in curated list.
+          </p>
+        </div>
+      </div>
+
+      <!-- Session History -->
+      <div class="surface">
+        <div class="surface-head">
+          <div>
+            <h2>Session History</h2>
+            <p class="surface-desc">Held strictly in browser memory for convenience — cleared on refresh.</p>
+          </div>
+          <button type="button" class="text-link-btn" id="clear-history-btn">Clear history</button>
+        </div>
+        <div class="history-list" id="history-list">
+          <div class="xray-empty">Generated items from this session will appear here.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span><strong>CipherGauge</strong> — Local Password Strength Analyzer &amp; Cybersecurity Lab</span>
+      <span>Built with FastAPI · Python <code>secrets</code> · Zero storage &amp; zero telemetry</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
